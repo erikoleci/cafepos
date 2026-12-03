@@ -195,6 +195,8 @@ router.put('/settings', can('settings.manage'), wrap(async (req, res) => {
       if (JSON.stringify(old[k]) !== JSON.stringify(v)) await audit(c, req, 'settings.update', { entity: 'settings', entityId: k, oldValue: strip(old[k]), newValue: strip(v) });
     }
   });
+  // emri që vendos pronari shfaqet njësoj edhe te lista e lokaleve e superadminit
+  if (b.business?.name && req.user.bid) await q('UPDATE businesses SET name=$1 WHERE id=$2', [b.business.name, req.user.bid]);
   clearSettings(); emit('settings');
   res.json(await settings(true));
 }));

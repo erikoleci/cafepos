@@ -16,7 +16,7 @@ class Client {
     const sc = r.headers.get('set-cookie'); if (sc) this.cookie = sc.split(';')[0];
     return { status: r.status, data: await r.json().catch(() => null) };
   }
-  get(p) { return this.req('GET', p); } post(p, b) { return this.req('POST', p, b || {}); } patch(p, b) { return this.req('PATCH', p, b); } del(p) { return this.req('DELETE', p); }
+  get(p) { return this.req('GET', p); } post(p, b) { return this.req('POST', p, b || {}); } patch(p, b) { return this.req('PATCH', p, b); } put(p, b) { return this.req('PUT', p, b); } del(p) { return this.req('DELETE', p); }
   async login(u, p, next) { ok(await this.post('/api/auth/login', { username: u, password: p })); if (next) ok(await this.post('/api/auth/change-password', { current: p, next })); }
 }
 const ok = (r, code = 200) => { assert.equal(r.status, code, `Prisja ${code}, mora ${r.status}: ${JSON.stringify(r.data)}`); return r.data; };
@@ -148,7 +148,13 @@ test('Produktet dhe artikujt e inventarit hiqen (historia mbetet)', async () => 
 });
 
 test('Superadmini: lista me xhiro, hyrja në lokal, pezullimi', async () => {
+  const cur = ok(await ownA.get('/api/settings'));
+  ok(await ownA.put('/api/settings', { business: { ...cur.business, name: 'Bar Kafe Lunder 2' } }));
+  const { sectors } = ok(await ownA.get('/api/sectors'));
+  ok(await ownA.post('/api/tables', { sector_id: sectors[0].id, count: 2, capacity: 6 }), 201);
+  assert.equal(ok(await ownA.get('/api/tables')).tables.length, 26, 'pronari shton tavolina vetë');
   const list = ok(await sa.get('/api/businesses'));
+  assert.equal(list.find(b => b.id === C.a.id).name, 'Bar Kafe Lunder 2', 'emri i ri del edhe te superadmini');
   const A = list.find(b => b.id === C.a.id), B = list.find(b => b.id === C.b.id);
   assert.equal(A.today, 840); assert.equal(B.today, 270); assert.equal(A.owner_username, 'pronar.a'); assert.equal(A.open_orders, 1);
   assert.equal((await ownA.get('/api/businesses')).status, 403, 'pronari nuk sheh lokalet e tjera');
@@ -158,7 +164,7 @@ test('Superadmini: lista me xhiro, hyrja në lokal, pezullimi', async () => {
   ok(await sa.patch(`/api/businesses/${C.b.id}`, { active: false }));
   assert.equal((await dritan.get('/api/tables')).status, 401, 'stafi i lokalit të pezulluar del menjëherë');
   assert.equal((await new Client().post('/api/auth/login', { username: 'dritan', password: 'Kamarier-2' })).status, 403);
-  assert.equal(ok(await ana.get('/api/tables')).tables.length, 24, 'lokali tjetër vazhdon normalisht');
+  assert.equal(ok(await ana.get('/api/tables')).tables.length, 26, 'lokali tjetër vazhdon normalisht');
   ok(await sa.patch(`/api/businesses/${C.b.id}`, { active: true }));
   ok(await sa.post(`/api/businesses/${C.a.id}/owner-password`, { password: 'Rivendos-123' }));
   assert.equal((await ownA.get('/api/tables')).status, 401);
