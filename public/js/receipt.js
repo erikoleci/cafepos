@@ -43,9 +43,6 @@ export async function printInvoice(id) {
   try {
     const r = await get(`/fiscal/invoices/${id}/receipt`);
     $('#print-area').innerHTML = receiptHtml(r).s;
-    let st = document.getElementById('pagesize');
-    if (!st) { st = document.createElement('style'); st.id = 'pagesize'; document.head.append(st); }
-    st.textContent = r.width === 58 ? '@media print { @page { size: 58mm auto; margin: 2mm; } }' : '';
     await new Promise(res => setTimeout(res, 60));
     window.print();
   } catch (e) { toast(e.message, 'bad'); }

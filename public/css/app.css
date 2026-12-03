@@ -229,7 +229,7 @@ pre.json { background: var(--bg2); padding: 10px; border-radius: 10px; font-size
 #print-area { display: none; }
 .paper { background: #fff; border-radius: 10px; padding: 16px 8px; display: flex; justify-content: center; overflow-x: auto; }
 .rcpt { font: 12.5px/1.4 Arial, "Helvetica Neue", sans-serif; color: #000; background: #fff; width: 72mm; }
-.rcpt.w58 { width: 50mm; font-size: 11px; }
+.rcpt.w58 { width: 48mm; font-size: 11px; }
 .rcpt .c { text-align: center; } .rcpt .strong { font-weight: 600; }
 .rcpt .ttl { font-size: 17px; font-weight: 500; letter-spacing: .02em; margin-bottom: 2px; }
 .rcpt .sp { height: 10px; }
@@ -243,7 +243,9 @@ pre.json { background: var(--bg2); padding: 10px; border-radius: 10px; font-size
 .rcpt .qr { display: flex; justify-content: center; margin-top: 10px; } .rcpt .qr svg { width: 34mm; height: 34mm; }
 .rcpt.w58 .qr svg { width: 28mm; height: 28mm; }
 @media print {
-  @page { size: 80mm auto; margin: 3mm 4mm; }
+  /* pa 'size': përdoret letra e printerit (80 ose 58 mm nga driver-i); kufijtë i mban vetë printeri */
+  @page { margin: 0; }
+  #print-area .rcpt { margin: 0 auto; padding: 2mm 0 4mm; }
   html, body { background: #fff !important; color: #000; overflow: visible !important; height: auto; }
   #app, #modals, #toasts, .pos { display: none !important; }
   #print-area { display: block; }
