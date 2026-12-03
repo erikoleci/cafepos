@@ -30,11 +30,32 @@ let es = null, live = false;
 export const onEvent = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 export const isLive = () => live;
 const TYPES = ['tables', 'menu', 'inventory', 'requests', 'register', 'payments', 'stock_alert', 'bill_requested', 'kitchen', 'settings', 'reload'];
-export function connectEvents(onStatus) {
+// Kursimi i orëve falas të serverit: kur askush nuk e prek POS-in (20 min) ose dritarja/ekrani i telefonit
+// është i fshehur (3 min), lidhja live mbyllet që serveri të flejë. Prekja e parë e rilidh dhe rifreskon pamjen.
+const IDLE_MS = 20 * 60000, HIDDEN_MS = 3 * 60000;
+let statusCb = null, sleeping = false, lastAct = Date.now(), hiddenTimer = null;
+function openStream() {
   if (es) es.close();
   es = new EventSource('/api/events');
-  es.onopen = () => { live = true; onStatus(true); listeners.forEach(f => f('reconnect', {})); };
-  es.onerror = () => { live = false; onStatus(false); };
+  es.onopen = () => { live = true; statusCb?.(true); listeners.forEach(f => f('reconnect', {})); };
+  es.onerror = () => { live = false; statusCb?.(false); };
   for (const t of TYPES) es.addEventListener(t, e => { let d = {}; try { d = JSON.parse(e.data); } catch { /* bosh */ } listeners.forEach(f => f(t, d)); });
 }
-export function disconnectEvents() { if (es) es.close(); es = null; live = false; }
+function sleepStream() {
+  if (!es) return;
+  es.close(); es = null; live = false; sleeping = true; statusCb?.('sleep');
+}
+function wakeStream() {
+  lastAct = Date.now();
+  if (sleeping && statusCb && !document.hidden) { sleeping = false; openStream(); }
+}
+export function connectEvents(onStatus) { statusCb = onStatus; sleeping = false; lastAct = Date.now(); openStream(); }
+export function disconnectEvents() { if (es) es.close(); es = null; live = false; sleeping = false; statusCb = null; }
+['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => document.addEventListener(ev, wakeStream, { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(hiddenTimer);
+  if (document.hidden) hiddenTimer = setTimeout(sleepStream, HIDDEN_MS);
+  else wakeStream();
+});
+// vetëm një orë lokale në shfletues: nuk bën asnjë kërkesë në server
+setInterval(() => { if (es && Date.now() - lastAct > IDLE_MS) sleepStream(); }, 60000);

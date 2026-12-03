@@ -64,7 +64,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--ok); }
 .brand .logo { width: 32px; height: 32px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800; }
 .topbar .clock { font-variant-numeric: tabular-nums; color: var(--ink2); font-weight: 600; }
 .topbar .who { text-align: right; line-height: 1.2; } .topbar .who small { display: block; color: var(--mut); font-size: 12px; }
-.live { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-bg); } .live.off { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-bg); }
+.live { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-bg); } .live.off { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-bg); } .live.zz { background: var(--mut, #888); box-shadow: 0 0 0 3px rgba(136,136,136,.18); }
 .side { border-right: 1px solid var(--line); background: var(--bg2); padding: 12px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .side a { display: flex; align-items: center; gap: 12px; padding: 0 12px; min-height: 46px; border-radius: 10px; color: var(--ink2); text-decoration: none; font-weight: 550; position: relative; }
 .side a:hover { background: var(--panel); color: var(--ink); }

@@ -215,7 +215,7 @@ function renderShell() {
   armAutolock();
   const tick = () => { const c = $('#clock'); if (c) c.textContent = new Intl.DateTimeFormat('sq-AL', { timeZone: fmt.tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()); };
   tick(); clearInterval(clockTimer); clockTimer = setInterval(tick, 15000);
-  connectEvents(ok => { $('#live')?.classList.toggle('off', !ok); });
+  connectEvents(ok => { const l = $('#live'); if (!l) return; l.classList.toggle('off', ok === false); l.classList.toggle('zz', ok === 'sleep'); l.title = ok === 'sleep' ? 'Në pushim: prekni ekranin për t\'u rilidhur' : ok ? 'Lidhur' : 'Pa lidhje'; });
   refreshBadge();
   route();
 }
