@@ -4,6 +4,22 @@ import { html, raw, $, $$, esc, icon, toast, modal, fmt, time, device, numpad, t
 export const state = { me: null, perms: new Set(), business: {}, pending: 0 };
 export const can = (...p) => p.some(x => state.perms.has(x));
 
+// ---------- Aplikacioni (PWA): instalimi në Windows / Android ----------
+let installPrompt = null;
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; document.querySelectorAll('.installbtn').forEach(b => b.classList.remove('hide')); });
+window.addEventListener('appinstalled', () => { installPrompt = null; document.querySelectorAll('.installbtn').forEach(b => b.classList.add('hide')); toast('Aplikacioni u instalua. E gjeni në desktop dhe në menunë Start.', 'ok', 7000); });
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+async function installApp() {
+  if (installPrompt) { installPrompt.prompt(); const r = await installPrompt.userChoice; if (r.outcome === 'accepted') installPrompt = null; return; }
+  modal({ title: 'Instalo si aplikacion', body: html`${isInstalled() ? html`<p>Po e përdorni tashmë si aplikacion. ✓</p>` : html`
+    <p style="margin:0"><b>Windows (Chrome ose Edge):</b> në shiritin e adresës, djathtas, shtypni ikonën <b>Instalo</b> (monitor me shigjetë), ose menuja <b>⋮ → Ruaj dhe ndaj → Instalo faqen si aplikacion</b>.</p>
+    <p style="margin:0"><b>Android (Chrome):</b> menuja <b>⋮ → Shto në ekranin kryesor / Instalo aplikacionin</b>.</p>
+    <p style="margin:0"><b>iPhone/iPad (Safari):</b> butoni <b>Ndaj</b> → <b>Shto në ekranin bazë</b>.</p>`}
+    <p class="mut small" style="margin:0">Aplikacioni hapet në dritaren e vet, pa shiritin e browser-it, dhe përditësohet vetë. Nuk kërkon pagesë ose shkarkim nga dyqani.</p>`,
+  actions: [{ label: 'Mbyll', cls: 'pri' }] });
+}
+
 const VIEWS = {
   businesses: { t: 'Lokalet', i: 'home', p: ['businesses.manage'], m: () => import('./views/businesses.js') },
   dashboard: { t: 'Paneli', i: 'home', p: ['reports.view'], m: () => import('./views/dashboard.js') },
@@ -170,6 +186,7 @@ function renderShell() {
       <span class="live" id="live" title="Lidhja në kohë reale"></span><span class="clock" id="clock"></span>
       ${state.isSuper && state.lokal ? html`<span class="tag info">Po shikoni: ${state.lokal.name}</span><button class="btn sm" id="leavelokal">Dil nga lokali</button>` : ''}<span class="grow"></span>
       <div class="who"><b>${state.me.full_name || state.me.username}</b><small>${state.me.role_name}${state.shift ? ` · në turn nga ${time(state.shift.started_at)}` : ''}</small></div>
+      <button class="btn ghost installbtn ${installPrompt ? '' : 'hide'}" id="instbtn" title="Instalo si aplikacion në këtë kompjuter">${icon('download')}<span class="hide-sm">Instalo</span></button>
       <button class="btn ghost icon" id="devbtn" title="Kjo pajisje">${icon('pos')}</button>
       <button class="btn ghost" id="switchu" title="Ndërro përdorues (turni vazhdon)">${icon('users')}<span class="hide-sm">Ndërro</span></button>
       <button class="btn ghost icon" id="logout" title="Dil / mbyll turnin">${icon('out')}</button></header>
@@ -179,6 +196,7 @@ function renderShell() {
   $('#leavelokal')?.addEventListener('click', async () => { await post('/businesses/leave'); applyMe(await get('/auth/me')); location.hash = '#/businesses'; renderShell(); });
   $('#switchu').addEventListener('click', () => logoutNow(false));
   $('#devbtn').addEventListener('click', deviceModal);
+  $('#instbtn').addEventListener('click', installApp);
   armAutolock();
   const tick = () => { const c = $('#clock'); if (c) c.textContent = new Intl.DateTimeFormat('sq-AL', { timeZone: fmt.tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()); };
   tick(); clearInterval(clockTimer); clockTimer = setInterval(tick, 15000);
@@ -189,7 +207,7 @@ function renderShell() {
 function deviceModal() {
   const m = modal({ title: 'Kjo pajisje', body: html`
     <label class="check"><input type="checkbox" id="dtouch" ${device.touch ? raw('checked') : ''}> Modaliteti me prekje (butona më të mëdhenj, tastierë numrash në ekran)</label>
-    <button class="btn" id="dfs">${icon('pos')} Ekran i plotë</button>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="dfs">${icon('pos')} Ekran i plotë</button>${isInstalled() ? html`<span class="tag ok">Aplikacion i instaluar</span>` : html`<button class="btn" id="dinst">${icon('download')} Instalo si aplikacion</button>`}</div>
     <label class="check"><input type="checkbox" id="dlockafter" ${device.lockAfter ? raw('checked') : ''}> Terminal i përbashkët: pas çdo porosie të dërguar ose pagese, kthehu te kodi (kamarieri tjetër hyn menjëherë)</label>
     <label class="f">Kyçja automatike pas mosveprimit (për terminal të përbashkët)<select id="dlock">${[[0, 'Jo'], [1, '1 minutë'], [2, '2 minuta'], [5, '5 minuta'], [15, '15 minuta']].map(([v, t]) => html`<option value="${v}" ${device.autolock === v ? raw('selected') : ''}>${t}</option>`)}</select></label>
     <p class="mut small" style="margin:0">Këto cilësime ruhen vetëm në këtë kompjuter/tablet. Kyçja nuk mbyll turnin dhe tavolinat mbeten siç janë.</p>`,
@@ -197,6 +215,7 @@ function deviceModal() {
   $('#dtouch', m.el).addEventListener('change', e => { device.touch = e.target.checked; });
   $('#dlockafter', m.el).addEventListener('change', e => { device.lockAfter = e.target.checked; });
   $('#dfs', m.el).addEventListener('click', toggleFullscreen);
+  $('#dinst', m.el)?.addEventListener('click', installApp);
   $('#dlock', m.el).addEventListener('change', e => { device.autolock = Number(e.target.value); armAutolock(); });
 }
 let lockTimer = null;

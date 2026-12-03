@@ -63,6 +63,14 @@ Tabelat krijohen vetë në nisjen e parë (migrimet në `db/migrations/`), bashk
 
 Pastaj: **Lokalet → Lokal i ri + pronar**. Pronari hyn me llogarinë e vet dhe krijon kamarierët te **Punonjësit**. Çdo llogari e re e ndryshon fjalëkalimin në hyrjen e parë.
 
+### Si aplikacion në Windows (pa pagesë)
+
+1. Hapni adresën e POS-it në **Chrome** ose **Edge** dhe hyni si pronar.
+2. Shtypni **Instalo** lart djathtas (ose ⋮ → *Ruaj dhe ndaj* → *Instalo faqen si aplikacion*).
+3. Del ikona **Bar Kafe POS** në desktop dhe në Start. Hapet në dritaren e vet, pa shiritin e browser-it, dhe përditësohet vetë.
+
+**Printim i faturës pa dritaren e printerit**: klikoni me të djathtën ikonën në desktop → *Properties* → te *Target*, në fund shtoni ` --kiosk-printing` → OK. Zgjidhni më parë printerin e faturave si printer kryesor (*Default*) në Windows. Pas kësaj fatura del menjëherë pas pagesës.
+
 ### Telefonat e kamarierëve
 Lidhini në të njëjtin Wi-Fi dhe hapni `http://IP-E-KOMPJUTERIT:3000`. Në Chrome/Safari: *Shto në ekranin kryesor* që të hapet si aplikacion.
 

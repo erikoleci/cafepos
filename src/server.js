@@ -49,8 +49,10 @@ function createApp() {
   api.use((req, res, next) => next(new HttpError(404, 'Shërbimi nuk ekziston.')));
   app.use('/api', api);
 
-  app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: '1h' }));
-  app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
+  app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: '1h',
+    // service worker-i dhe faqja kryesore kontrollohen gjithmonë, që përditësimet të arrijnë menjëherë
+    setHeaders: (res, file) => { if (/(sw\.js|index\.html|manifest\.webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }));
+  app.get(/^\/(?!api\/).*/, (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, '..', 'public', 'index.html')); });
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
