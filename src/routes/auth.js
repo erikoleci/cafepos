@@ -112,7 +112,7 @@ router.get('/pin-users', wrap(async (req, res) => {
     const business = { name: s.business?.name || b.name, logo: s.business?.logo, slug: b.slug };
     if (s.pin_login === false) return res.json({ enabled: false, users: [], business });
     const { rows } = await q(`SELECT u.id, coalesce(e.full_name,u.username) name, r.name role FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN employees e ON e.user_id=u.id
-        WHERE u.business_id=$1 AND u.active AND u.pin_hash IS NOT NULL AND r.rank < 100 ORDER BY r.rank, name`, [b.id]);
+        WHERE u.business_id=$1 AND u.active AND u.pin_lookup IS NOT NULL AND r.rank < 100 ORDER BY r.rank, name`, [b.id]);
     res.json({ enabled: true, users: rows, business });
   });
 }));

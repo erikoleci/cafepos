@@ -51,19 +51,26 @@ const logoHtml = (cls = 'logo') => state.business.logo ? html`<img src="${state.
 
 // ---------- Hyrja ----------
 let forcePassword = false;
-async function renderLogin(msg) {
+async function renderLogin(msg, explicit = false) {
   clearInterval(clockTimer); clearTimeout(lockTimer);
+  let why = null; // pse nuk mund të hapet ekrani me kod (tregohet kur përdoruesi e kërkon vetë)
   if (!forcePassword) {
     try {
       const slug = new URLSearchParams(location.search).get('lokal') || (() => { try { return localStorage.getItem('pos_lokal'); } catch { return null; } })();
-      if (!slug) throw new Error('pa lokal');
-      state.pinSlug = slug;
-      const pu = await get(`/auth/pin-users?lokal=${encodeURIComponent(slug)}`);
-      if (pu.business) state.business = { ...state.business, ...pu.business };
-      if (pu.enabled && pu.users.length) return renderPinLogin(pu.users, msg);
-    } catch { /* vazhdo me fjalëkalim */ }
+      if (!slug) why = 'Ky kompjuter nuk është lidhur ende me një lokal. Hyni një herë këtu si pronar (ose hapeni me linkun e lokalit që del te "Lokalet"), pastaj hyrja me kod del vetë.';
+      else {
+        state.pinSlug = slug;
+        const pu = await get(`/auth/pin-users?lokal=${encodeURIComponent(slug)}`);
+        if (pu.business) state.business = { ...state.business, ...pu.business };
+        if (pu.enabled && pu.users.length) return renderPinLogin(pu.users, msg);
+        why = !pu.business ? 'Lokali nuk u gjet ose është pezulluar.'
+          : !pu.enabled ? 'Hyrja me kod është çaktivizuar te Cilësimet → Biznesi.'
+            : 'Ky lokal nuk ka ende asnjë kamarier me kod. Hyni si pronar dhe vendosni "Kodi i hyrjes" te Punonjësit.';
+      }
+    } catch { why = 'Nuk u lidh dot me serverin. Provoni përsëri pas pak.'; }
   }
-  renderPasswordLogin(msg);
+  forcePassword = false;
+  renderPasswordLogin(explicit && why ? why : msg);
 }
 // Terminal i përbashkët: kamarieri shkruan vetëm kodin 4-shifror dhe hyn menjëherë
 function renderPinLogin(users, msg) {
@@ -108,7 +115,7 @@ function renderPasswordLogin(msg) {
     <label class="f">Fjalëkalimi<input name="password" type="password" autocomplete="current-password" required></label>
     <div class="err hide" id="lerr"></div>
     <button class="btn pri lg" style="width:100%">Hyr</button><button type="button" class="btn ghost" id="pinback" style="width:100%">Hyrje me PIN</button></form></div>`;
-  $('#pinback').addEventListener('click', () => { forcePassword = false; renderLogin(); });
+  $('#pinback').addEventListener('click', () => { forcePassword = false; renderLogin(null, true); });
   $('#lf').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target, b = $('button', f), er = $('#lerr');
