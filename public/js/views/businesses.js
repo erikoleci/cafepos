@@ -5,7 +5,7 @@ import { reloadMe, renderShell } from '../app.js';
 // Paneli i superadminit: të gjitha lokalet, pronarët dhe xhiroja e tyre
 export async function render(el) {
   const draw = async () => {
-    const list = await get('/businesses');
+    const [list, use] = await Promise.all([get('/businesses'), get('/businesses/usage').catch(() => null)]);
     const act = list.filter(b => b.active);
     el.innerHTML = html`<div class="vhead"><h1>Lokalet</h1><button class="btn pri" id="nb">${icon('plus')} Lokal i ri + pronar</button></div>
       <div class="kpis">
@@ -13,6 +13,7 @@ export async function render(el) {
         <div class="kpi"><span>Xhiroja këtë muaj</span><b>${money(act.reduce((a, b) => a + b.month, 0))}</b></div>
         <div class="kpi"><span>Tavolina të hapura tani</span><b>${act.reduce((a, b) => a + b.open_orders, 0)}</b></div>
         <div class="kpi"><span>Staf në turn</span><b>${act.reduce((a, b) => a + b.on_shift, 0)}</b></div>
+        ${use ? html`<div class="kpi"><span>Databaza</span><b class="${use.db_mb > use.limit_mb * 0.8 ? 'neg' : ''}">${use.db_mb} MB</b><small>nga ${use.limit_mb} MB falas · ${Math.round((use.db_mb / use.limit_mb) * 100)}%</small></div>` : ''}
       </div>
       <div class="card flat">${table([
         { h: 'Lokali', r: b => html`<b>${b.name}</b>${b.active ? '' : html` <span class="tag bad">Pezulluar</span>`}<div class="mut small">${b.city || ''} · /?lokal=${b.slug}</div>` },

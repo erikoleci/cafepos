@@ -39,12 +39,23 @@ router.get('/products', can('products.view', 'products.manage'), wrap(async (req
   if (!all) w.push('p.active');
   if (search) { p.push(`%${String(search).toLowerCase()}%`); w.push(`lower(p.name) LIKE $${p.length}`); }
   const { rows } = await q(`
-    SELECT p.*, c.name category,
+    SELECT p.id, p.category_id, p.name, p.price, p.active, p.available, p.track_stock, p.sort, p.created_at, p.deleted, c.name category,
+      -- fotot nuk dërgohen me listën (kursen trafikun e databazës); ngarkohen një herë dhe ruhen në shfletues
+      CASE WHEN p.image IS NOT NULL THEN '/api/products/' || p.id || '/image?v=' || left(md5(p.image), 12) END AS image,
       COALESCE((SELECT json_agg(json_build_object('item_id',r.item_id,'name',i.name,'unit',i.unit,'quantity',r.quantity,'stock',i.quantity))
                   FROM product_recipes r JOIN inventory_items i ON i.id=r.item_id WHERE r.product_id=p.id),'[]') recipe
       FROM products p JOIN categories c ON c.id=p.category_id
      ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY c.sort, c.id, p.sort, p.name`, p);
   res.json(rows);
+}));
+
+router.get('/products/:id/image', wrap(async (req, res) => {
+  const { rows: [p] } = await q('SELECT image FROM products WHERE id=$1', [id.parse(req.params.id)]);
+  const m = p && p.image && p.image.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/);
+  if (!m) throw notFound();
+  res.setHeader('Content-Type', m[1]);
+  res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+  res.send(Buffer.from(m[2], 'base64'));
 }));
 
 const productBody = z.object({

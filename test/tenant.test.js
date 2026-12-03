@@ -114,6 +114,15 @@ test('Pronari: xhiro ditore dhe mujore për çdo kamarier, faturat, porositë, l
 
 test('Produktet dhe artikujt e inventarit hiqen (historia mbetet)', async () => {
   const cats = ok(await ownA.get('/api/categories'));
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const withImg = ok(await ownA.post('/api/products', { name: 'Me foto', price: 100, category_id: cats[0].id, image: png }), 201);
+  const listed = ok(await ana.get('/api/products')).find(p => p.id === withImg.id);
+  assert.match(listed.image, /^\/api\/products\/\d+\/image\?v=[0-9a-f]{12}$/, 'lista dërgon vetëm adresën e fotos, jo foton');
+  const imgRes = await fetch(base + listed.image, { headers: { Cookie: ana.cookie } });
+  assert.equal(imgRes.status, 200); assert.equal(imgRes.headers.get('content-type'), 'image/png');
+  ok(await ownA.patch(`/api/products/${withImg.id}`, { price: 120 }));
+  assert.ok(ok(await ana.get('/api/products')).find(p => p.id === withImg.id).image, 'ndryshimi i çmimit nuk e fshin foton');
+  const use = ok(await sa.get('/api/businesses/usage')); assert.ok(use.db_mb > 0);
   const np = ok(await ownA.post('/api/products', { name: 'Smoothie', price: 300, category_id: cats[0].id }), 201);
   assert.equal(ok(await ownA.del(`/api/products/${np.id}`)).archived, false, 'pa shitje → fshihet plotësisht');
   assert.equal((await ownA.del(`/api/products/${C.pA.Kafe.id}`)).status, 409, 'në tavolinë të hapur nuk hiqet');

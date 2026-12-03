@@ -1,0 +1,15 @@
+# Mban aktiv projektin falas të Supabase (pezullohet pas 7 ditësh pa aktivitet).
+# Thërret /api/health çdo 2 ditë: zgjon shkurt serverin në Render dhe bën një pyetje në databazë.
+# Nuk e mban Render zgjuar gjithë kohën, që të mos harxhohen orët falas të llogarisë.
+name: Keep alive
+on:
+  schedule:
+    - cron: "17 7 */2 * *"
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping
+        run: curl -fsS --retry 6 --retry-delay 20 --retry-all-errors --max-time 90 "${{ vars.APP_URL || 'https://cafepos-ii7c.onrender.com' }}/api/health"

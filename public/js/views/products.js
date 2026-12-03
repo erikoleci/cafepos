@@ -35,7 +35,7 @@ export async function render(el) {
   };
 
   function edit(p) {
-    let image = p?.image || null;
+    let image = p?.image || null, imageChanged = false;
     let recipe = (p?.recipe || []).map(r => ({ item_id: r.item_id, quantity: r.quantity }));
     const recipeHtml = () => html`${recipe.map((r, i) => html`<div class="row"><select data-ri="${i}" style="flex:2">${S.items.filter(x => x.active).map(x => html`<option value="${x.id}" ${x.id === r.item_id ? raw('selected') : ''}>${x.name} (${x.unit_name})</option>`)}</select>
       <input data-rq="${i}" type="number" step="any" min="0.001" value="${r.quantity}" style="flex:1"><button class="btn sm icon" data-rx="${i}" aria-label="Hiq">${icon('x')}</button></div>`)}
@@ -57,7 +57,7 @@ export async function render(el) {
       const f = formData(m.el);
       if (!f.name) { toast('Shkruani emrin.', 'warn'); return false; }
       if (!(f.price >= 0)) { toast('Shkruani çmimin.', 'warn'); return false; }
-      const body = { name: f.name, price: f.price, category_id: +f.category_id, sort: f.sort || 0, active: f.active, available: f.available, track_stock: f.track_stock, image, recipe: recipe.filter(r => r.item_id && r.quantity > 0) };
+      const body = { name: f.name, price: f.price, category_id: +f.category_id, sort: f.sort || 0, active: f.active, available: f.available, track_stock: f.track_stock, ...(imageChanged || !p ? { image: imageChanged ? image : null } : {}), recipe: recipe.filter(r => r.item_id && r.quantity > 0) };
       if (body.track_stock && !body.recipe.length) { toast('Shtoni të paktën një përbërës ose çaktivizoni ndjekjen e stokut.', 'warn'); return false; }
       if (p) await patch(`/products/${p.id}`, body); else await post('/products', body);
       toast('Produkti u ruajt.', 'ok'); load();
@@ -81,9 +81,9 @@ export async function render(el) {
     bindR();
     $('[name=track_stock]', m.el).addEventListener('change', e => $('#rbox', m.el).classList.toggle('hide', !e.target.checked));
     $('#pfile', m.el).addEventListener('change', async e => {
-      try { image = await imageToDataUrl(e.target.files[0]); $('#pimg', m.el).outerHTML = html`<img id="pimg" src="${image}" alt="">`.s; $('#prm', m.el).classList.remove('hide'); } catch (x) { toast(x.message, 'bad'); }
+      try { image = await imageToDataUrl(e.target.files[0]); imageChanged = true; $('#pimg', m.el).outerHTML = html`<img id="pimg" src="${image}" alt="">`.s; $('#prm', m.el).classList.remove('hide'); } catch (x) { toast(x.message, 'bad'); }
     });
-    $('#prm', m.el).addEventListener('click', () => { image = null; $('#pimg', m.el).outerHTML = '<span class="thumb" id="pimg">Foto</span>'; $('#prm', m.el).classList.add('hide'); });
+    $('#prm', m.el).addEventListener('click', () => { image = null; imageChanged = true; $('#pimg', m.el).outerHTML = '<span class="thumb" id="pimg">Foto</span>'; $('#prm', m.el).classList.add('hide'); });
   }
 
   function catsModal() {

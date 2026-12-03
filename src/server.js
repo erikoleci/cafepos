@@ -32,7 +32,8 @@ function createApp() {
   });
   api.use(auth.authenticate);
   api.use('/auth', auth.router);
-  api.get('/health', async (req, res) => { await pool.query('SELECT 1'); res.json({ ok: true }); });
+  // një pyetje e vërtetë në databazë: mban aktiv edhe projektin falas të Supabase kur thirret periodikisht
+  api.get('/health', async (req, res) => { await pool.query('SELECT count(*) FROM businesses'); res.json({ ok: true }); });
   api.use(auth.requireAuth);
   api.get('/events', sseHandler);
   api.use(require('./routes/businesses').router);

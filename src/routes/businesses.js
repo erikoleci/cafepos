@@ -37,6 +37,13 @@ router.get('/businesses', wrap(async (req, res) => {
   res.json(rows);
 }));
 
+// Sa hapësirë përdor databaza (plani falas i Supabase: 500 MB)
+router.get('/businesses/usage', wrap(async (req, res) => {
+  const { rows: [r] } = await withAll(() => q(`SELECT pg_database_size(current_database())::bigint AS bytes,
+      (SELECT count(*) FROM orders)::int AS orders, (SELECT count(*) FROM audit_logs)::int AS audit_rows`));
+  res.json({ db_mb: Math.round(r.bytes / 1048576 * 10) / 10, limit_mb: Number(process.env.DB_LIMIT_MB || 500), orders: r.orders, audit_rows: r.audit_rows });
+}));
+
 const ownerBody = z.object({
   full_name: z.string().trim().min(2).max(80),
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/, 'Emri i përdoruesit: 3–32 shkronja latine të vogla, numra, . _ -'),
