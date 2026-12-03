@@ -1,6 +1,6 @@
 import { get, post, patch, onEvent } from '../api.js';
 import { html, raw, $, $$, esc, icon, toast, modal, confirmDialog, money, time, dateTime, since, uuid, numpad, device } from '../ui.js';
-import { state, can } from '../app.js';
+import { state, can, logoutNow } from '../app.js';
 import { printInvoice, showInvoice } from '../receipt.js';
 
 const ST = { available: 'E lirë', in_progress: 'Porosi në proces', occupied: 'E zënë', awaiting_payment: 'Pret pagesën', reserved: 'E rezervuar' };
@@ -175,7 +175,7 @@ function drawPos() {
   $$('[data-inc]', P.el).forEach(b => b.addEventListener('click', () => setQty(+b.dataset.inc, 1)));
   $$('[data-dec]', P.el).forEach(b => b.addEventListener('click', () => setQty(+b.dataset.dec, -1)));
   $$('[data-void]', P.el).forEach(b => b.addEventListener('click', () => voidItem(+b.dataset.void)));
-  $('#psend', P.el)?.addEventListener('click', () => act(`/orders/${o.id}/send`, 'Porosia u dërgua.'));
+  $('#psend', P.el)?.addEventListener('click', async () => { await act(`/orders/${o.id}/send`, 'Porosia u dërgua.'); quickLock(); });
   $('#pbill', P.el)?.addEventListener('click', () => act(`/orders/${o.id}/request-bill`, 'Fatura u kërkua.'));
   $('#ppay', P.el)?.addEventListener('click', payModal);
 }
@@ -331,13 +331,18 @@ function afterPay(o) {
     const m = modal({ title: 'Pagesa u krye', body: html`<div class="paybig"><span class="mut">Paguar</span><b>${money(lp.amount ?? o.total)}</b></div>
       ${lp.change ? html`<div class="paybig"><span class="mut">Kusuri për klientin</span><b class="up">${money(lp.change)}</b></div>` : ''}
       ${invHtml}<p class="mut" style="margin:0">${o.table_label} u lirua.</p>`,
-    actions: [{ label: 'Mbaro', cls: 'pri lg' }], onClose: () => closePos() });
+    actions: [{ label: 'Mbaro', cls: 'pri lg' }], onClose: () => { closePos(); quickLock(); } });
     bindInv(m);
     return;
   }
   if (issued.length) { const m = modal({ title: 'Pagesë e pjesshme', body: html`<p style="margin:0">U paguan ${money(lp.amount)}${lp.change ? ` · kusuri ${money(lp.change)}` : ''}. Mbeten <b>${money(o.remaining)}</b>.</p>${invHtml}`, actions: [{ label: 'Vazhdo', cls: 'pri' }] }); bindInv(m); }
   else toast(`U paguan ${money(lp.amount)}${lp.change ? ` · kusuri ${money(lp.change)}` : ''}. Mbeten ${money(o.remaining)}.`, 'ok', 6000);
   P.paying = false; drawPos();
+}
+
+// Terminal i përbashkët: pasi kamarieri mbaron, ekrani kthehet te kodi për tjetrin
+function quickLock() {
+  if (state.me?.login_method === 'pin' && device.lockAfter) setTimeout(() => { closePos(); logoutNow(false); }, 700);
 }
 
 // ---------- Fatura për printim ----------

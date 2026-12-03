@@ -65,38 +65,39 @@ async function renderLogin(msg) {
   }
   renderPasswordLogin(msg);
 }
+// Terminal i përbashkët: kamarieri shkruan vetëm kodin 4-shifror dhe hyn menjëherë
 function renderPinLogin(users, msg) {
-  let sel = users.length === 1 ? users[0] : null, pin = '';
-  const draw = err => {
-    $('#app').innerHTML = html`<div class="login"><div class="pinwrap">
-      <div><div class="brandbig">${logoHtml()}<div><h1>${state.business.name || 'POS'}</h1><div class="mut small">Prekni emrin tuaj</div></div></div>
-        <div class="pinusers">${users.map(u => html`<button data-u="${u.id}" class="${sel && sel.id === u.id ? 'on' : ''}"><span class="av">${(u.name || '?')[0]}</span><b>${u.name}</b><span>${u.role}</span></button>`)}</div>
-        <button class="btn ghost" id="pwlogin" style="margin-top:16px">Hyr me emër përdoruesi dhe fjalëkalim</button></div>
-      <div class="card stack"><h2>${sel ? sel.name : 'Zgjidhni emrin'}</h2>
-        <div class="pindots">${[0, 1, 2, 3, 4, 5].map(i => html`<i class="${i < pin.length ? 'f' : ''}" style="${i >= 4 && pin.length <= 4 ? 'opacity:.35' : ''}"></i>`)}</div>
-        ${err || msg ? html`<div class="err">${err || msg}</div>` : ''}
-        <input id="pinv" type="password" inputmode="none" autocomplete="off" value="${pin}" style="position:absolute;opacity:0;pointer-events:none;width:1px" aria-label="PIN">
-        <div id="padhost"></div></div></div></div>`;
-    $$('[data-u]').forEach(b => b.addEventListener('click', () => { sel = users.find(u => u.id === +b.dataset.u); pin = ''; draw(); }));
-    $('#pwlogin').addEventListener('click', () => { forcePassword = true; renderPasswordLogin(); });
+  let pin = '', busy = false;
+  const draw = (err, shake) => {
+    $('#app').innerHTML = html`<div class="login"><div class="card stack codecard">
+      <div class="brandbig">${logoHtml()}<div><h1>${state.business.name || 'POS'}</h1><div class="mut small">Shkruani kodin tuaj</div></div></div>
+      <div class="pindots big ${shake ? 'shake' : ''}">${[0, 1, 2, 3].map(i => html`<i class="${i < pin.length ? 'f' : ''}"></i>`)}</div>
+      <div class="err ${err || msg ? '' : 'hide'}" style="text-align:center">${err || msg || ''}</div>
+      <input id="pinv" type="password" inputmode="none" autocomplete="off" value="${pin}" style="position:absolute;opacity:0;pointer-events:none;width:1px" aria-label="Kodi">
+      <div id="padhost"></div>
+      <button class="btn ghost" id="pwlogin">Hyr me emër përdoruesi dhe fjalëkalim</button></div></div>`;
+    $('#pwlogin').addEventListener('click', () => { document.removeEventListener('keydown', onKey); forcePassword = true; renderPasswordLogin(); });
     const inp = $('#pinv');
-    numpad(inp, { decimal: false, onEnter: submit });
+    numpad(inp, { decimal: false });
     $('#padhost').append(inp.nextElementSibling);
-    inp.addEventListener('input', () => { pin = inp.value.replace(/\D/g, '').slice(0, 6); draw(); if (pin.length === 6) submit(); });
+    inp.addEventListener('input', () => { pin = inp.value.replace(/\D/g, '').slice(0, 4); draw(); if (pin.length === 4) submit(); });
   };
-  const onKey = e => { if (!document.getElementById('pinv')) return document.removeEventListener('keydown', onKey);
-    if (/^\d$/.test(e.key) && pin.length < 6) { pin += e.key; draw(); if (pin.length === 6) submit(); } else if (e.key === 'Backspace') { pin = pin.slice(0, -1); draw(); } else if (e.key === 'Enter') submit(); };
+  const onKey = e => {
+    if (!document.getElementById('pinv')) return document.removeEventListener('keydown', onKey);
+    if (/^\d$/.test(e.key) && pin.length < 4) { pin += e.key; draw(); if (pin.length === 4) submit(); }
+    else if (e.key === 'Backspace') { pin = pin.slice(0, -1); draw(); }
+  };
   document.addEventListener('keydown', onKey);
   async function submit() {
-    if (!sel) return draw('Zgjidhni fillimisht emrin.');
-    if (pin.length < 4) return draw('PIN-i ka 4–6 shifra.');
+    if (busy) return; busy = true;
     try {
-      applyMe(await post('/auth/pin-login', { user_id: sel.id, pin, lokal: state.pinSlug }));
+      applyMe(await post('/auth/pin-code', { pin, lokal: state.pinSlug }));
       document.removeEventListener('keydown', onKey);
-      if (state.me.must_change_password) return renderChangePassword();
       location.hash = ''; renderShell();
-    } catch (x) { pin = ''; draw(x.message); }
+    } catch (x) { pin = ''; draw(x.message, true); }
+    finally { busy = false; }
   }
+  void users;
   draw();
 }
 function renderPasswordLogin(msg) {
@@ -137,7 +138,7 @@ function renderChangePassword() {
     catch (x) { er.textContent = x.message; er.classList.remove('hide'); }
   });
 }
-async function logoutNow(endShift = false) {
+export async function logoutNow(endShift = false) {
   try { await post('/auth/logout', { end_shift: endShift === true }); } catch { /* vazhdo */ }
   disconnectEvents(); state.me = null; location.hash = ''; forcePassword = false;
   document.querySelectorAll('.pos, .modal-bg').forEach(x => x.remove());
@@ -182,10 +183,12 @@ function deviceModal() {
   const m = modal({ title: 'Kjo pajisje', body: html`
     <label class="check"><input type="checkbox" id="dtouch" ${device.touch ? raw('checked') : ''}> Modaliteti me prekje (butona më të mëdhenj, tastierë numrash në ekran)</label>
     <button class="btn" id="dfs">${icon('pos')} Ekran i plotë</button>
+    <label class="check"><input type="checkbox" id="dlockafter" ${device.lockAfter ? raw('checked') : ''}> Terminal i përbashkët: pas çdo porosie të dërguar ose pagese, kthehu te kodi (kamarieri tjetër hyn menjëherë)</label>
     <label class="f">Kyçja automatike pas mosveprimit (për terminal të përbashkët)<select id="dlock">${[[0, 'Jo'], [1, '1 minutë'], [2, '2 minuta'], [5, '5 minuta'], [15, '15 minuta']].map(([v, t]) => html`<option value="${v}" ${device.autolock === v ? raw('selected') : ''}>${t}</option>`)}</select></label>
     <p class="mut small" style="margin:0">Këto cilësime ruhen vetëm në këtë kompjuter/tablet. Kyçja nuk mbyll turnin dhe tavolinat mbeten siç janë.</p>`,
   actions: [{ label: 'Mbyll', cls: 'pri' }] });
   $('#dtouch', m.el).addEventListener('change', e => { device.touch = e.target.checked; });
+  $('#dlockafter', m.el).addEventListener('change', e => { device.lockAfter = e.target.checked; });
   $('#dfs', m.el).addEventListener('click', toggleFullscreen);
   $('#dlock', m.el).addEventListener('change', e => { device.autolock = Number(e.target.value); armAutolock(); });
 }

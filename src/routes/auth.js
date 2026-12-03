@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const { z } = require('zod');
 const { q, tx, withBusiness } = require('../db');
 const { wrap, bad, forbidden, HttpError, token, audit, settings } = require('../core');
+const { PIN_RE, pinLookup } = require('../pin');
 
 const SESSION_HOURS = 16;
 const COOKIE = 'pos_sid';
@@ -29,11 +30,13 @@ async function authenticate(req, res, next) {
     const sid = req.cookies[COOKIE];
     let bid = '';
     if (sid) {
-      const { rows: [s] } = await q(`UPDATE sessions SET last_seen=now() WHERE token=$1 AND ended_at IS NULL AND expires_at>now() RETURNING user_id, active_business_id`, [sid]);
+      const { rows: [s] } = await q(`UPDATE sessions SET last_seen=now() WHERE token=$1 AND ended_at IS NULL AND expires_at>now() RETURNING user_id, active_business_id, method`, [sid]);
       if (s) {
         const u = await loadUser(s.user_id);
         if (usable(u)) {
-          req.user = u; req.sid = sid;
+          req.user = u; req.sid = sid; u.loginMethod = s.method;
+          // me kodin e shpejtë kamarieri nuk detyrohet të ndryshojë fjalëkalimin (s'e përdor fare)
+          if (s.method === 'pin') u.must_change_password = false;
           // superadmini zgjedh në cilin lokal po punon; të tjerët janë gjithmonë në lokalin e vet
           u.bid = u.role === 'superadmin' ? s.active_business_id : u.business_id;
           bid = u.bid || '';
@@ -59,7 +62,7 @@ function rateLimit(ip) {
   const now = Date.now(), w = ipHits.get(ip) || [];
   const recent = w.filter(t => now - t < 60000);
   recent.push(now); ipHits.set(ip, recent);
-  if (recent.length > 20) throw new HttpError(429, 'Shumë përpjekje. Provoni pas një minute.');
+  if (recent.length > 60) throw new HttpError(429, 'Shumë përpjekje. Provoni pas një minute.'); // i gjithë lokali mund të dalë me një IP
 }
 const failLogin = async (req, u, username, method) => withBusiness(u?.business_id || '', async () => {
   if (u) await q(`UPDATE users SET failed_logins=failed_logins+1, locked_until=CASE WHEN failed_logins+1>=5 THEN now()+interval '5 minutes' END WHERE id=$1`, [u.id]);
@@ -83,13 +86,14 @@ async function startSession(req, res, userId, method) {
   const sid = token();
   await withBusiness(u.business_id || '', () => tx(async c => {
     await c.query('UPDATE users SET failed_logins=0, locked_until=NULL WHERE id=$1', [userId]);
-    await c.query(`INSERT INTO sessions(token,user_id,expires_at,ip,user_agent) VALUES ($1,$2,now()+interval '${SESSION_HOURS} hours',$3,$4)`,
-      [sid, userId, req.ip, String(req.headers['user-agent'] || '').slice(0, 200)]);
+    await c.query(`INSERT INTO sessions(token,user_id,expires_at,ip,user_agent,method) VALUES ($1,$2,now()+interval '${SESSION_HOURS} hours',$3,$4,$5)`,
+      [sid, userId, req.ip, String(req.headers['user-agent'] || '').slice(0, 200), method]);
     if (u.business_id) await c.query('INSERT INTO shifts(user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
     await audit(c, { ip: req.ip, user: { id: userId, username: u.username } }, 'auth.login', { entity: 'user', entityId: userId, newValue: { method } });
   }));
   res.cookie(COOKIE, sid, { httpOnly: true, sameSite: 'strict', secure: process.env.COOKIE_SECURE === '1', maxAge: SESSION_HOURS * 3600e3, path: '/' });
-  u.bid = u.business_id;
+  u.bid = u.business_id; u.loginMethod = method;
+  if (method === 'pin') u.must_change_password = false;
   res.json(await withBusiness(u.business_id || '', () => mePayload(u)));
 }
 
@@ -126,6 +130,29 @@ router.post('/pin-login', wrap(async (req, res) => {
   await startSession(req, res, u.id, 'pin');
 }));
 
+// Hyrja më e shpejtë: vetëm kodi 4-shifror, pa zgjedhur emrin. Kodet janë unike brenda lokalit.
+const pinFails = new Map(); // ip|lokal -> [koha e gabimeve]
+router.post('/pin-code', wrap(async (req, res) => {
+  rateLimit(req.ip);
+  const { pin, lokal } = z.object({ pin: z.string().regex(PIN_RE, 'Kodi ka 4 shifra.'), lokal: z.string() }).parse(req.body);
+  const b = await businessBySlug(lokal);
+  if (!b) throw new HttpError(404, 'Lokali nuk u gjet.');
+  const fk = `${req.ip}|${b.id}`, now = Date.now(), fails = (pinFails.get(fk) || []).filter(t => now - t < 60000);
+  // i gjithë lokali shpesh del me të njëjtën IP; 10 gabime në minutë bllokojnë për një minutë
+  if (fails.length >= 10) throw new HttpError(429, 'Shumë kode të gabuara. Prisni një minutë.');
+  const pinOn = await withBusiness(b.id, async () => (await settings()).pin_login !== false);
+  if (!pinOn) throw new HttpError(403, 'Hyrja me kod është çaktivizuar.');
+  const { rows: [u] } = await q(`SELECT u.id, u.username, u.active, u.locked_until FROM users u JOIN roles r ON r.id=u.role_id
+      WHERE u.business_id=$1 AND u.pin_lookup=$2 AND r.rank < 100`, [b.id, pinLookup(b.id, pin)]);
+  if (!u || !u.active) {
+    fails.push(now); pinFails.set(fk, fails);
+    await withBusiness(b.id, () => audit(null, { ip: req.ip, user: null }, 'auth.login_failed', { entity: 'business', entityId: b.id, newValue: { method: 'pin-code' } }));
+    throw new HttpError(401, 'Kod i gabuar.');
+  }
+  pinFails.delete(fk);
+  await startSession(req, res, u.id, 'pin');
+}));
+
 router.post('/logout', wrap(async (req, res) => {
   if (req.user) {
     const endShift = !!(req.body && req.body.end_shift);
@@ -144,7 +171,7 @@ async function mePayload(u) {
   const { rows: [shift] } = u.bid ? await q('SELECT id, started_at FROM shifts WHERE user_id=$1 AND ended_at IS NULL', [u.id]) : { rows: [] };
   const { rows: [b] } = u.bid ? await q('SELECT id, name, slug, city FROM businesses WHERE id=$1', [u.bid]) : { rows: [] };
   return {
-    user: { id: u.id, username: u.username, full_name: u.full_name, role: u.role, role_name: u.role_name, rank: u.rank, must_change_password: u.must_change_password },
+    user: { id: u.id, username: u.username, full_name: u.full_name, role: u.role, role_name: u.role_name, rank: u.rank, must_change_password: u.must_change_password, login_method: u.loginMethod || null },
     perms: [...u.perms], shift: shift || null,
     lokal: b || null, is_superadmin: u.role === 'superadmin',
     business: s.business || { name: b?.name }, currency: s.currency, timezone: s.timezone, receipt: s.receipt || { width: 80, auto_print: true },

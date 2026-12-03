@@ -131,6 +131,8 @@ export function table(cols, rows, { empty = 'Asnjë regjistrim.', stack = true, 
 export const device = {
   get touch() { try { const v = localStorage.getItem('pos_touch'); return v === null ? (matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0) : v === '1'; } catch { return false; } },
   set touch(v) { try { localStorage.setItem('pos_touch', v ? '1' : '0'); } catch { /* */ } document.body.classList.toggle('touch', !!v); },
+  get lockAfter() { try { return localStorage.getItem('pos_lockafter') !== '0'; } catch { return true; } },
+  set lockAfter(v) { try { localStorage.setItem('pos_lockafter', v ? '1' : '0'); } catch { /* */ } },
   get autolock() { try { return Number(localStorage.getItem('pos_autolock') || 0); } catch { return 0; } },
   set autolock(v) { try { localStorage.setItem('pos_autolock', String(v)); } catch { /* */ } },
 };

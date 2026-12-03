@@ -114,7 +114,10 @@ Sistemi lëshon **faturë tatimore** në formatin e Tatimeve: NIPT, data/ora, nu
 
 ## 4. Përdorimi me prekje (kompjuter me ekran prekës)
 
-- **Hyrja me PIN**: ekrani i hyrjes tregon emrat e stafit; prekni emrin dhe shkruani PIN-in në tastierën në ekran. Menaxheri vendos PIN-in te *Punonjësit*. Hyrja me emër dhe fjalëkalim mbetet gjithmonë e mundur.
+- **Hyrja me kod 4-shifror**: kamarieri shkruan vetëm kodin e vet (p.sh. 4827) dhe hyn menjëherë, pa zgjedhur emrin dhe pa shtypur OK. Pronari ia vendos dhe ia ndryshon kodin te *Punonjësit*. Kodi është unik brenda lokalit; kodet shumë të lehta (1111, 1234…) refuzohen. Kamarieri që hyn me kod nuk ka nevojë për fjalëkalim.
+- **Terminal i përbashkët**: pasi kamarieri dërgon porosinë ose mbyll pagesën, ekrani kthehet vetë te kodi, gati për kamarierin tjetër (mund të çaktivizohet te butoni i pajisjes). Tavolinat mbeten të secilit.
+- **Harrova kodin/fjalëkalimin**: pronari i vendos kamarierit kod ose fjalëkalim të ri te *Punonjësit*; superadmini i rivendos fjalëkalimin pronarit te *Lokalet → ndrysho*.
+- **Mbrojtja**: 10 kode të gabuara brenda një minute bllokojnë hyrjen me kod për një minutë; çdo provë e gabuar shkruhet në audit.
 - **Modaliteti me prekje** aktivizohet vetë në ekranet prekëse, ose nga butoni i pajisjes lart djathtas: butona më të mëdhenj dhe tastierë numrash në ekran për pagesën, kusurin, hapjen dhe mbylljen e arkës.
 - **Ndërro**: kamarieri del me një prekje dhe hyn tjetri. Turni dhe tavolinat mbeten.
 - **Kyçja automatike** pas 1–15 minutash mosveprim, për terminal të përbashkët.

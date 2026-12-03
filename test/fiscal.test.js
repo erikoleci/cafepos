@@ -105,7 +105,7 @@ test('Arka hapet → deklarim INITIAL te CIS', async () => {
 });
 
 test('Pagesa pa kod operatori bllokohet para se të merren paratë', async () => {
-  ok(await mgr.post('/api/employees', { username: 'ana', password: 'Ana-123456', full_name: 'Ana', role_id: C.roles.waiter, pin: '4321' }), 201);
+  ok(await mgr.post('/api/employees', { username: 'ana', password: 'Ana-123456', full_name: 'Ana', role_id: C.roles.waiter, pin: '7351' }), 201);
   await ana.post('/api/auth/login', { username: 'ana', password: 'Ana-123456' });
   ok(await ana.post('/api/auth/change-password', { current: 'Ana-123456', next: 'Ana-Sigurt-1' }));
   const { tables } = ok(await ana.get('/api/tables')); C.tables = tables;
@@ -210,9 +210,9 @@ test('Hyrja me PIN në terminalin me prekje', async () => {
   assert.equal(pu.enabled, true);
   const a = pu.users.find(u => u.name === 'Ana'); assert.ok(a); assert.equal(pu.users.some(u => u.name === 'Administratori'), false, 'superadmini nuk del');
   assert.equal((await kiosk.post('/api/auth/pin-login', { user_id: a.id, pin: '0000', lokal: C.biz.slug })).status, 401);
-  const me = ok(await kiosk.post('/api/auth/pin-login', { user_id: a.id, pin: '4321', lokal: C.biz.slug }));
+  const me = ok(await kiosk.post('/api/auth/pin-login', { user_id: a.id, pin: '7351', lokal: C.biz.slug }));
   assert.equal(me.user.username, 'ana');
   ok(await kiosk.get('/api/tables'));
   ok(await mgr.put('/api/settings', { pin_login: false }));
-  assert.equal((await new Client().post('/api/auth/pin-login', { user_id: a.id, pin: '4321', lokal: C.biz.slug })).status, 403);
+  assert.equal((await new Client().post('/api/auth/pin-login', { user_id: a.id, pin: '7351', lokal: C.biz.slug })).status, 403);
 });

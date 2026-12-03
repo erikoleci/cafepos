@@ -312,3 +312,9 @@ input[type=number] { -moz-appearance: textfield; }
 .scard .tr { height: 8px; border-radius: 6px; background: var(--bg2); overflow: hidden; } .scard .tr i { display: block; height: 100%; background: var(--accent); }
 .scard .sgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; font-size: 13px; color: var(--ink2); }
 .scard .sgrid b { color: var(--ink); }
+/* Hyrja me kod 4-shifror */
+.codecard { width: min(400px, 100%); }
+.pindots.big { gap: 20px; height: 44px; margin: 6px 0; } .pindots.big i { width: 22px; height: 22px; }
+.shake { animation: shake .35s; }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { .shake { animation: none; } }

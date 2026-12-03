@@ -42,8 +42,10 @@ test('Superadmini hap dy lokale me pronarët e tyre', async () => {
   await ownB.login('pronar.b', 'Pronar-B-1', 'Pronar-B-2');
   const { roles } = ok(await ownA.get('/api/roles')); C.roles = Object.fromEntries(roles.map(r => [r.code, r.id]));
   assert.equal(C.roles.superadmin, undefined, 'pronari nuk sheh rolin superadmin');
-  for (const [cl, u, n] of [[ownA, 'ana', 'Ana'], [ownA, 'beni', 'Beni'], [ownB, 'dritan', 'Dritan']])
-    ok(await cl.post('/api/employees', { username: u, password: 'Kamarier-1', full_name: n, role_id: C.roles.waiter, pin: '1234' }), 201);
+  for (const [cl, u, n, pin] of [[ownA, 'ana', 'Ana', '4827'], [ownA, 'beni', 'Beni', '5938'], [ownB, 'dritan', 'Dritan', '4827']])
+    ok(await cl.post('/api/employees', { username: u, password: 'Kamarier-1', full_name: n, role_id: C.roles.waiter, pin }), 201);
+  assert.equal((await ownA.post('/api/employees', { username: 'kopje', password: 'Kamarier-1', full_name: 'Kopje', role_id: C.roles.waiter, pin: '5938' })).status, 409, 'kodi unik brenda lokalit');
+  assert.equal((await ownA.post('/api/employees', { username: 'leht', password: 'Kamarier-1', full_name: 'Leht', role_id: C.roles.waiter, pin: '1111' })).status, 400, 'kod shumë i lehtë');
   await ana.login('ana', 'Kamarier-1', 'Kamarier-2'); await beni.login('beni', 'Kamarier-1', 'Kamarier-2'); await dritan.login('dritan', 'Kamarier-1', 'Kamarier-2');
   assert.equal(ok(await ownA.get('/api/tables')).tables.length, 24);
   assert.equal(ok(await ana.get('/api/auth/me')).receipt.auto_print, true, 'fatura printohet vetë pas pagesës');
@@ -156,6 +158,25 @@ test('Produktet dhe artikujt e inventarit hiqen (historia mbetet)', async () => 
   ok(await ownA.del(`/api/inventory/${added.id}`));
 });
 
+test('Terminal i përbashkët: hyrje vetëm me kodin 4-shifror', async () => {
+  const k = new Client();
+  const me = ok(await k.post('/api/auth/pin-code', { pin: '5938', lokal: C.a.slug }));
+  assert.equal(me.user.username, 'beni'); assert.equal(me.user.login_method, 'pin'); assert.equal(me.user.must_change_password, false);
+  ok(await k.get('/api/tables'));
+  // i njëjti kod në lokalin tjetër hap llogarinë e atij lokali, jo këtë
+  assert.equal(ok(await new Client().post('/api/auth/pin-code', { pin: '4827', lokal: C.b.slug })).user.username, 'dritan');
+  // kamarier i ri që s'ka ndryshuar kurrë fjalëkalimin hyn direkt me kod
+  ok(await ownA.post('/api/employees', { username: 'eri', password: 'Kamarier-1', full_name: 'Eri', role_id: C.roles.waiter, pin: '6204' }), 201);
+  const e = new Client(); ok(await e.post('/api/auth/pin-code', { pin: '6204', lokal: C.a.slug })); ok(await e.get('/api/tables'));
+  // pronari i ndryshon kodin kamarierit
+  const beniId = ok(await ownA.get('/api/employees')).find(x => x.username === 'beni').id;
+  ok(await ownA.patch(`/api/employees/${beniId}`, { pin: '7315' }));
+  assert.equal((await new Client().post('/api/auth/pin-code', { pin: '7315', lokal: C.a.slug })).status, 200);
+  const bad = new Client();
+  for (let i = 0; i < 10; i++) assert.equal((await bad.post('/api/auth/pin-code', { pin: '9090', lokal: C.a.slug })).status, 401);
+  assert.equal((await bad.post('/api/auth/pin-code', { pin: '5938', lokal: C.a.slug })).status, 429, 'pas 10 gabimeve bllokohet një minutë');
+});
+
 test('Superadmini: lista me xhiro, hyrja në lokal, pezullimi', async () => {
   const cur = ok(await ownA.get('/api/settings'));
   ok(await ownA.put('/api/settings', { business: { ...cur.business, name: 'Bar Kafe Lunder 2' } }));
@@ -178,7 +199,7 @@ test('Superadmini: lista me xhiro, hyrja në lokal, pezullimi', async () => {
   ok(await sa.post(`/api/businesses/${C.a.id}/owner-password`, { password: 'Rivendos-123' }));
   assert.equal((await ownA.get('/api/tables')).status, 401);
   const pu = ok(await new Client().get(`/api/auth/pin-users?lokal=${C.a.slug}`));
-  assert.deepEqual(pu.users.map(u => u.name).sort(), ['Ana', 'Beni']);
+  assert.deepEqual(pu.users.map(u => u.name).sort(), ['Ana', 'Beni', 'Eri']);
   const audit = await withAll(() => q(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'business.%'`));
   assert.ok(audit.rows[0].n >= 5);
 });
