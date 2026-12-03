@@ -1,0 +1,21 @@
+# Render Blueprint: Render → New → Blueprint → zgjidhni repon. Databaza është në Supabase.
+services:
+  - type: web
+    name: cafepos
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL        # nga Supabase (Session pooler), me përdoruesin pos_app
+        sync: false
+      - key: ADMIN_PASSWORD      # fjalëkalimi fillestar i "admin" (ndryshohet në hyrjen e parë)
+        sync: false
+      - key: APP_SECRET          # enkripton certifikatat fiskale; MOS e ndryshoni pasi të keni ngarkuar certifikata
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DB_POOL_MAX
+        value: "8"

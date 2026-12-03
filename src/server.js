@@ -3,7 +3,7 @@ const path = require('path');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const { ZodError } = require('zod');
-const { migrate, pool } = require('./db');
+const { migrate, pool, assertSafeRole } = require('./db');
 const { seed } = require('./seed');
 const { HttpError, sseHandler } = require('./core');
 const auth = require('./routes/auth');
@@ -68,6 +68,7 @@ function createApp() {
 }
 
 async function start() {
+  await assertSafeRole();
   await migrate();
   await seed();
   require('./fiscal/service').startWorker();

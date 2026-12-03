@@ -8,9 +8,13 @@ const { Pool, types } = require('pg');
 types.setTypeParser(1700, v => (v === null ? null : parseFloat(v)));
 types.setTypeParser(20, v => (v === null ? null : parseInt(v, 10)));
 
+const url = process.env.DATABASE_URL || 'postgres://pos:pos@localhost:5432/pos';
+// SSL për databaza në internet (Supabase, Render, etj.); lokalisht pa SSL
+const useSsl = process.env.DB_SSL ? process.env.DB_SSL === '1' : !/@(localhost|127\.0\.0\.1|db)(:|\/)/.test(url);
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgres://pos:pos@localhost:5432/pos',
-  max: 20,
+  connectionString: url,
+  max: Number(process.env.DB_POOL_MAX || 10),
+  ssl: useSsl ? { rejectUnauthorized: false } : undefined,
 });
 
 /**
@@ -23,12 +27,31 @@ const currentBid = () => { const s = ctx.getStore(); return s && s.bid != null ?
 const withBusiness = (bid, fn) => ctx.run({ bid: bid == null ? '' : String(bid) }, fn);
 const withAll = fn => ctx.run({ bid: '*' }, fn);
 
+/**
+ * Çdo pyetje ekzekutohet brenda një transaksioni të shkurtër me app.bid lokal.
+ * Kështu konteksti i lokalit nuk humbet as me "transaction pooler" (p.sh. Supabase, PgBouncer).
+ */
 async function q(text, params) {
   const client = await pool.connect();
   try {
-    await client.query(`SELECT set_config('app.bid', $1, false)`, [currentBid()]);
-    return await client.query(text, params);
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('app.bid', $1, true)`, [currentBid()]);
+    const r = await client.query(text, params);
+    await client.query('COMMIT');
+    return r;
+  } catch (e) {
+    try { await client.query('ROLLBACK'); } catch (_) { /* ignore */ }
+    throw e;
   } finally { client.release(); }
+}
+
+/** Siguria: ndarja mes lokaleve mbështetet te RLS. Një përdorues që e anashkalon RLS nuk lejohet. */
+async function assertSafeRole() {
+  const { rows: [r] } = await pool.query(`SELECT current_user u, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`);
+  if (r && (r.rolsuper || r.rolbypassrls)) {
+    throw new Error(`Përdoruesi i databazës "${r.u}" anashkalon Row Level Security (superuser/BYPASSRLS). `
+      + 'Lidheni aplikacionin me një përdorues të zakonshëm (shih README → Supabase/Docker), përndryshe lokalet do të shihnin të dhënat e njëri-tjetrit.');
+  }
 }
 
 /** Ekzekuton fn brenda një transaksioni, në kontekstin e lokalit aktual. */
@@ -66,4 +89,4 @@ async function migrate() {
   } finally { await client.query(`SELECT set_config('app.bid', '', false)`).catch(() => {}); client.release(); }
 }
 
-module.exports = { pool, q, tx, migrate, ctx, currentBid, withBusiness, withAll };
+module.exports = { pool, q, tx, migrate, ctx, currentBid, withBusiness, withAll, assertSafeRole };

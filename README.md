@@ -11,18 +11,39 @@ Sistem i plotë arkëtimi dhe menaxhimi për kafe/bar: tavolina në kohë reale,
 ### Mënyra A: me Docker (më e thjeshta)
 
 ```bash
-cp .env.example .env          # ndryshoni fjalëkalimet
+cp .env.example .env          # ndryshoni APP_SECRET, ADMIN_PASSWORD, DB_PASSWORD, DB_ADMIN_PASSWORD
 docker compose up -d --build
 ```
 
+Docker krijon vetë përdoruesin `pos_app` të databazës (pa të drejta superuser), që ndarja mes lokaleve të zbatohet.
+
 Hapeni në shfletues: `http://IP-E-KOMPJUTERIT:3000`
+
+### Mënyra C: në internet me Supabase (databaza) + Render (serveri)
+
+**1. Supabase**
+1. supabase.com → **New project**, rajoni **Frankfurt (eu-central-1)**. Ruani fjalëkalimin e databazës.
+2. **SQL Editor** → ngjisni `docs/supabase-setup.sql`, vendosni një fjalëkalim të fortë te `FJALEKALIM-I-FORTE` dhe shtypni **Run**. Rreshti i fundit duhet të tregojë `false | false`.
+3. **Connect** → **Session pooler** → kopjoni adresën. Duket kështu:
+   `postgresql://postgres.ABCDEFGH:[YOUR-PASSWORD]@aws-0-eu-central-1.pooler.supabase.com:5432/postgres`
+4. Ndryshoni në të `postgres.` në `pos_app.` dhe `[YOUR-PASSWORD]` me fjalëkalimin e hapit 2:
+   `postgresql://pos_app.ABCDEFGH:FJALEKALIMI@aws-0-eu-central-1.pooler.supabase.com:5432/postgres`
+
+> Mos e lidhni aplikacionin me përdoruesin `postgres`: ai anashkalon ndarjen mes lokaleve. Sistemi e kontrollon këtë dhe refuzon të niset.
+
+**2. Render**
+1. render.com → **New → Blueprint** → lidhni GitHub-in dhe zgjidhni repon `cafepos`. Render lexon `render.yaml`.
+2. Te **DATABASE_URL** ngjisni adresën e hapit 4 më lart; te **ADMIN_PASSWORD** një fjalëkalim fillestar për `admin`.
+3. **Apply**. Pas ndërtimit (disa minuta) sistemi hapet te `https://cafepos-xxxx.onrender.com`. Tabelat krijohen vetë.
+
+Sa herë që dërgohen ndryshime në GitHub, Render e përditëson vetë. Në planin falas serveri "fle" pas 15 minutash pa përdorim dhe hapja e parë zgjat ~30–60 sekonda; për lokal real përdorni planin me pagesë që të mos flejë.
 
 ### Mënyra B: pa Docker
 
 1. Instaloni **Node.js 22** dhe **PostgreSQL 16**.
-2. Krijoni databazën:
+2. Krijoni databazën (përdoruesi **nuk** duhet të jetë superuser):
    ```sql
-   CREATE USER pos WITH PASSWORD 'fjalekalimi-juaj';
+   CREATE USER pos WITH PASSWORD 'fjalekalimi-juaj' NOSUPERUSER NOBYPASSRLS;
    CREATE DATABASE pos OWNER pos;
    ```
 3. Në dosjen e projektit:
