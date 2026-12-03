@@ -99,6 +99,72 @@ router.post('/register/movements', can('register.cash_moves'), wrap(async (req, 
   emit('register'); res.status(201).json(out);
 }));
 
+// ---------- Dorëzimi i parave nga kamarierët ----------
+// Sa cash ka arkëtuar çdo person pas dorëzimit të tij të fundit (pagesa cash − rimbursime cash që ka kthyer vetë nga pagesat e veta).
+// Rimbursimet që bën pronari/menaxheri nga arka nuk i ngarkohen kamarierit.
+const PENDING_SQL = `
+  WITH last AS (SELECT DISTINCT ON (user_id) user_id, last_payment_id, last_refund_id, period_end, created_at
+                  FROM cash_handovers ORDER BY user_id, id DESC)
+  SELECT u.id user_id, coalesce(e.full_name,u.username) name, ro.name role, ro.code role_code,
+    COALESCE(l.last_payment_id,0) from_payment_id, COALESCE(l.last_refund_id,0) from_refund_id, l.created_at last_handover_at,
+    p.n payments_count, p.cash cash_sales, p.card card_total, p.maxid to_payment_id, p.first_at,
+    f.s cash_refunds, f.maxid to_refund_id,
+    EXISTS (SELECT 1 FROM shifts s WHERE s.user_id=u.id AND s.ended_at IS NULL) on_shift
+  FROM users u JOIN roles ro ON ro.id=u.role_id LEFT JOIN employees e ON e.user_id=u.id LEFT JOIN last l ON l.user_id=u.id
+  CROSS JOIN LATERAL (SELECT count(*)::int n,
+      COALESCE(sum(pp.amount) FILTER (WHERE m.is_cash),0) cash, COALESCE(sum(pp.amount) FILTER (WHERE NOT m.is_cash),0) card,
+      COALESCE(max(pp.id), COALESCE(l.last_payment_id,0)) maxid, min(pp.created_at) first_at
+    FROM payments pp JOIN payment_methods m ON m.id=pp.method_id WHERE pp.cashier_id=u.id AND pp.id > COALESCE(l.last_payment_id,0)) p
+  CROSS JOIN LATERAL (SELECT COALESCE(sum(ff.amount) FILTER (WHERE m.is_cash),0) s, COALESCE(max(ff.id), COALESCE(l.last_refund_id,0)) maxid
+    FROM refunds ff JOIN payments pp ON pp.id=ff.payment_id JOIN payment_methods m ON m.id=pp.method_id WHERE ff.user_id=u.id AND pp.cashier_id=u.id AND ff.id > COALESCE(l.last_refund_id,0)) f
+  WHERE u.business_id = app_bid()`;
+
+const shapePending = r => ({ ...r, expected_cash: money(r.cash_sales - r.cash_refunds), cash_sales: money(r.cash_sales), card_total: money(r.card_total), cash_refunds: money(r.cash_refunds) });
+
+async function pendingHandover(c, userId) {
+  const { rows: [r] } = await c.query(`${PENDING_SQL} AND u.id=$1`, [userId]);
+  return r ? shapePending(r) : null;
+}
+
+router.get('/handovers/pending', can('register.view', 'register.operate'), wrap(async (req, res) => {
+  const { rows } = await q(`${PENDING_SQL} ORDER BY name`);
+  // vetëm kush ka diçka për të dorëzuar ose është në turn
+  // pronari nuk i dorëzon para vetes; shfaqen kamarierët/menaxherët që kanë arkëtuar ose janë në turn
+  res.json(rows.map(shapePending).filter(r => !['owner', 'superadmin'].includes(r.role_code) && (r.payments_count > 0 || r.cash_refunds > 0 || r.on_shift)));
+}));
+
+router.get('/handovers', can('register.view', 'register.operate'), wrap(async (req, res) => {
+  const f = z.object({ user_id: id.optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query);
+  const p = [f.limit]; let w = '';
+  if (f.user_id) { p.push(f.user_id); w = 'WHERE h.user_id=$2'; }
+  const { rows } = await q(`SELECT h.*, coalesce(e.full_name,u.username) name, coalesce(e2.full_name,u2.username) received_by_name
+      FROM cash_handovers h JOIN users u ON u.id=h.user_id LEFT JOIN employees e ON e.user_id=u.id
+      JOIN users u2 ON u2.id=h.received_by LEFT JOIN employees e2 ON e2.user_id=u2.id ${w} ORDER BY h.id DESC LIMIT $1`, p);
+  res.json(rows);
+}));
+
+router.post('/handovers', can('register.operate'), wrap(async (req, res) => {
+  const b = z.object({ user_id: id, counted: z.number().nonnegative().max(1e8), notes: z.string().trim().max(300).optional() }).parse(req.body);
+  const out = await tx(async c => {
+    // pret që pagesat/rimbursimet në proces të përfundojnë, që kufiri me id të jetë i saktë
+    await c.query('LOCK TABLE payments, refunds IN SHARE MODE');
+    // një dorëzim në një kohë për të njëjtin person
+    const { rows: [u] } = await c.query('SELECT id FROM users WHERE id=$1 AND business_id = app_bid() FOR UPDATE', [b.user_id]);
+    if (!u) throw notFound('Punonjësi nuk u gjet.');
+    const p = await pendingHandover(c, b.user_id);
+    if (!p.payments_count && !p.cash_refunds) throw conflict('Ky punonjës nuk ka arkëtuar asgjë që nga dorëzimi i fundit.');
+    const counted = money(b.counted), diff = money(counted - p.expected_cash);
+    if (diff !== 0 && !(b.notes && b.notes.length >= 3)) throw bad('Ka diferencë: shkruani një shënim (p.sh. arsyen e mungesës).');
+    const { rows: [reg] } = await c.query(`SELECT id FROM cash_registers WHERE status='open'`);
+    const { rows: [h] } = await c.query(`INSERT INTO cash_handovers(user_id,register_id,last_payment_id,last_refund_id,period_start,payments_count,cash_sales,cash_refunds,card_total,expected_cash,counted,difference,received_by,notes)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+      [b.user_id, reg ? reg.id : null, p.to_payment_id, p.to_refund_id, p.first_at, p.payments_count, p.cash_sales, p.cash_refunds, p.card_total, p.expected_cash, counted, diff, req.user.id, b.notes || null]);
+    await audit(c, req, 'cash.handover', { entity: 'user', entityId: b.user_id, newValue: { expected: p.expected_cash, counted, difference: diff, payments: p.payments_count }, reason: b.notes });
+    return { ...h, name: p.name };
+  });
+  emit('register'); res.status(201).json(out);
+}));
+
 // ---------- Shpenzimet ----------
 router.get('/expenses', can('expenses.create', 'reports.view'), wrap(async (req, res) => {
   const f = z.object({ from: z.string().optional(), to: z.string().optional() }).parse(req.query);
@@ -125,4 +191,4 @@ router.post('/expenses', can('expenses.create'), wrap(async (req, res) => {
   emit('register'); res.status(201).json(out);
 }));
 
-module.exports = { router, registerSummary };
+module.exports = { router, registerSummary, pendingHandover };

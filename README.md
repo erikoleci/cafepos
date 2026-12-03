@@ -150,7 +150,8 @@ Kamarieri **nuk** mund të: ndryshojë çmime, prekë inventarin direkt, shohë 
 6. Tavolina mbetet **e zënë dhe e bllokuar** për kamarierët e tjerë derisa të paguhet — edhe nëse kamarieri del nga ekrani ose nga sistemi.
 7. **Paguaj**: e gjitha, sipas artikujve, ndarë në pjesë të barabarta ose shumë e lirë; cash (me llogaritje kusuri) ose kartë. Pagesat e pjesshme lejohen.
 8. Kur paguhet e gjitha: porosia mbyllet, tavolina lirohet, inventari zbret sipas recetës, raportet përditësohen, regjistrohen kamarieri dhe arkëtari.
-9. **Mbyllja**: *Arka → Mbyll arkën* → shkruani cash-in e numëruar → sistemi tregon diferencën. *Raportet → Mbyllja ditore → PDF*.
+9. **Dorëzimi i parave**: kur kamarieri ia jep paratë pronarit/menaxherit, *Arka → Dorëzimi i parave nga kamarierët* tregon sa cash ka arkëtuar secili pas dorëzimit të fundit (kartat nuk llogariten). Shkruani sa dorëzoi realisht → sistemi ruan diferencën; kur ka mungesë/tepricë kërkohet shënim. Kamarieri e sheh shumën e vet te *Turni im* dhe kur mbyll turnin. Dorëzimet nuk ndryshohen dhe dalin në audit.
+10. **Mbyllja**: *Arka → Mbyll arkën* → shkruani cash-in e numëruar → sistemi tregon diferencën. *Raportet → Mbyllja ditore → PDF*.
 
 ---
 
@@ -160,7 +161,7 @@ Kamarieri **nuk** mund të: ndryshojë çmime, prekë inventarin direkt, shohë 
 - **Inventari** — gjendje, njësi të konfigurueshme, minimum me alarm, hyrje, dalje, numërim fizik, të dëmtuara, të skaduara, blerje nga furnitorë (me koston mesatare), libri i plotë i lëvizjeve, vlera e stokut.
 - **Çfarë duhet të marrim?** — kamarieri shënon çfarë mungon; **nuk** prek inventarin. Menaxheri e aprovon/refuzon/përmbush, shkruan sasinë reale dhe zgjedh nëse është hyrje në stok apo dalje nga magazina. Lëvizja shkon në libër.
 - **Politika e stokut** (*Cilësimet*): lejo / paralajmëro / blloko shitjen kur stoku nuk mjafton.
-- **Arka** — hapje, cash fillestar, shitje sipas metodës, futje/nxjerrje parash, shpenzime, blerje nga arka, cash i pritshëm, i numëruar, diferenca, historiku.
+- **Arka** — hapje, cash fillestar, shitje sipas metodës, futje/nxjerrje parash, shpenzime, blerje nga arka, cash i pritshëm, i numëruar, diferenca, historiku, dorëzimi i parave nga çdo kamarier me diferencën dhe historikun.
 - **Raportet** — sot, dje, javë, muaj, vit, periudhë e lirë: xhiro, cash/kartë, porosi, mesatare, më të shiturat, sipas kamarierit, sektorit, orës, shpenzime, kosto malli, rezultati neto, vlera e inventarit, mungesat, anulimet. Eksport **Excel, CSV, PDF**.
 - **Punonjësit** — profile, role, aktiv/pezulluar, rivendosje fjalëkalimi, turnet, historiku i hyrjeve, veprimet.
 - **Auditi** — çdo hyrje/dalje, porosi, ndryshim, pagesë, rimbursim, anulim, ndryshim çmimi, lëvizje inventari, kalim tavoline, hapje/mbyllje arke, ndryshim lejesh — me përdoruesin, kohën, vlerën e vjetër/të re dhe arsyen.

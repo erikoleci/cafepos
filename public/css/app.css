@@ -318,3 +318,6 @@ input[type=number] { -moz-appearance: textfield; }
 .shake { animation: shake .35s; }
 @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 @media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+/* dorëzimi i parave */
+.card.ho { display: flex; flex-direction: column; gap: 4px; }
+.ho-amt { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; margin: 6px 0 2px; }

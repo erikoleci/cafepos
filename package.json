@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "migrate": "node --env-file-if-exists=.env -e \"require('./src/db').migrate().then(()=>require('./src/seed').seed()).then(()=>process.exit(0))\"",
-    "test": "node --test --test-concurrency=1 test/e2e.test.js test/fiscal.test.js test/tenant.test.js"
+    "test": "node --test --test-concurrency=1 test/e2e.test.js test/fiscal.test.js test/tenant.test.js test/handover.test.js"
   },
   "license": "UNLICENSED",
   "dependencies": {

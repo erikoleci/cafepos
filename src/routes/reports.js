@@ -6,7 +6,7 @@ const PDFDocument = require('pdfkit');
 const { q } = require('../db');
 const { wrap, bad, forbidden, money, bizDateExpr, bizToday, settings } = require('../core');
 const { can, has } = require('./auth');
-const { registerSummary } = require('./register');
+const { registerSummary, pendingHandover } = require('./register');
 
 const router = express.Router();
 const dateRe = /^\d{4}-\d{2}-\d{2}$/;
@@ -142,7 +142,9 @@ router.get('/reports/me', can('reports.own', 'reports.view'), wrap(async (req, r
       FROM payments p JOIN payment_methods m ON m.id=p.method_id WHERE p.cashier_id=$1 AND p.created_at >= $2`, [req.user.id, since]);
   const { rows: open } = await q(`SELECT id, code, table_label, total, status, opened_at FROM orders WHERE waiter_id=$1 AND status IN ('open','awaiting_payment') ORDER BY opened_at`, [req.user.id]);
   const { rows: recent } = await q(`SELECT o.code, o.table_label, o.total, o.closed_at FROM orders o WHERE o.waiter_id=$1 AND o.status='paid' AND o.closed_at >= $2 ORDER BY o.closed_at DESC LIMIT 50`, [req.user.id, since]);
-  res.json({ shift: sh || null, as_waiter: { orders: w.orders, amount: money(w.amount) }, as_cashier: { payments: cs.n, cash: money(cs.cash), card: money(cs.card) }, open_orders: open, recent });
+  const ho = await pendingHandover({ query: q }, req.user.id);
+  const handover = ho ? { expected_cash: ho.expected_cash, payments_count: ho.payments_count, card_total: ho.card_total, last_handover_at: ho.last_handover_at } : null;
+  res.json({ handover, shift: sh || null, as_waiter: { orders: w.orders, amount: money(w.amount) }, as_cashier: { payments: cs.n, cash: money(cs.cash), card: money(cs.card) }, open_orders: open, recent });
 }));
 
 router.get('/reports/shifts', can('reports.view', 'employees.manage'), wrap(async (req, res) => {

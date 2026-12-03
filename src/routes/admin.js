@@ -228,7 +228,9 @@ router.patch('/payment-methods/:id', can('settings.manage'), wrap(async (req, re
 const BACKUP_TABLES = ['businesses', 'settings', 'roles', 'permissions', 'role_permissions', 'users', 'employees', 'shifts', 'sectors', 'tables', 'units', 'categories',
   'inventory_items', 'products', 'product_recipes', 'suppliers', 'payment_methods', 'cash_registers', 'purchases', 'purchase_items', 'stock_requests',
   'inventory_movements', 'cash_movements', 'expenses', 'orders', 'order_items', 'payments', 'payment_items',
-  'fiscal_counters', 'fiscal_invoices', 'fiscal_invoice_payments', 'refunds', 'fiscal_cash_deposits', 'audit_logs'];
+  'fiscal_counters', 'fiscal_invoices', 'fiscal_invoice_payments', 'refunds', 'fiscal_cash_deposits', 'cash_handovers', 'audit_logs'];
+// tabela të shtuara më vonë: kopjet e vjetra mund të mos i kenë
+const OPTIONAL_TABLES = new Set(['cash_handovers']);
 
 router.get('/system/backup', can('system.manage'), wrap(async (req, res) => {
   const data = { app: 'cafe-pos', version: 1, created_at: new Date().toISOString(), tables: {} };
@@ -248,6 +250,7 @@ router.get('/system/backup', can('system.manage'), wrap(async (req, res) => {
 router.post('/system/restore', can('system.manage'), express.json({ limit: '200mb' }), wrap(async (req, res) => {
   const b = req.body;
   if (!b || b.app !== 'cafe-pos' || !b.tables || typeof b.tables !== 'object') throw bad('Skedari nuk është kopje e vlefshme e këtij sistemi.');
+  for (const t of BACKUP_TABLES) if (OPTIONAL_TABLES.has(t) && b.tables[t] === undefined) b.tables[t] = [];
   for (const t of BACKUP_TABLES) if (!Array.isArray(b.tables[t])) throw bad(`Kopja nuk përmban tabelën "${t}".`);
   if (!b.tables.users.some(u => b.tables.roles.find(r => r.id === u.role_id)?.code === 'superadmin' && u.active)) throw bad('Kopja nuk ka asnjë superadmin aktiv.');
   const me = req.user;

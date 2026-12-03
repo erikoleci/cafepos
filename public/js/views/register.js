@@ -4,7 +4,9 @@ import { can, state } from '../app.js';
 
 export async function render(el) {
   const draw = async () => {
-    const [cur, hist, methods, settings] = await Promise.all([get('/register/current'), can('register.view') ? get('/register/history') : [], get('/payment-methods'), get('/settings')]);
+    const canHo = can('register.view') || can('register.operate');
+    const [cur, hist, methods, settings, pend, hoHist] = await Promise.all([get('/register/current'), can('register.view') ? get('/register/history') : [], get('/payment-methods'), get('/settings'),
+      canHo ? get('/handovers/pending') : [], canHo ? get('/handovers?limit=30') : []]);
     if (!el.isConnected) return;
     const op = can('register.operate');
     if (!cur.open) {
@@ -12,7 +14,9 @@ export async function render(el) {
         <div class="card" style="max-width:520px">${op ? html`<h3>Hap arkën për turnin</h3><p class="mut">Numëroni paratë në arkë dhe shkruani shumën fillestare.</p>
           <form id="of" class="col"><label class="f">Cash fillestar<input name="opening_cash" type="number" min="0" step="any" inputmode="decimal" required></label>
           <label class="f">Shënim (opsional)<input name="notes" maxlength="300"></label><button class="btn ok lg">Hap arkën</button></form>` : html`<div class="empty">Arka është e mbyllur. Menaxheri duhet ta hapë para se të arkëtohen pagesat.</div>`}</div>
+        ${canHo ? handoverSection(pend, hoHist, op) : ''}
         ${hist.length ? html`<h2 style="margin:24px 0 12px">Historiku</h2>${histTable(hist)}` : ''}`;
+      bindHo(pend);
       if (device.touch) numpad($('#of [name=opening_cash]', el));
       $('#of', el)?.addEventListener('submit', async e => { e.preventDefault(); const f = formData(e.target); try { const r = await post('/register/open', { opening_cash: f.opening_cash, notes: f.notes || undefined });
         toast(r.fiscal_deposit ? (r.fiscal_deposit.status === 'registered' ? 'Arka u hap dhe u deklarua te Tatimet.' : 'Arka u hap. Deklarimi te Tatimet do të ridërgohet automatikisht.') : 'Arka u hap.', r.fiscal_deposit && r.fiscal_deposit.status !== 'registered' ? 'warn' : 'ok', 6000); draw(); } catch (x) { toast(x.message, 'bad'); } });
@@ -37,13 +41,47 @@ export async function render(el) {
         <div class="card"><h3>Futje / nxjerrje</h3>${cur.movements.length ? cur.movements.map(m => html`<div class="row" style="padding:5px 0"><span class="tag ${m.type === 'deposit' ? 'ok' : 'bad'}">${m.type === 'deposit' ? 'Futje' : 'Nxjerrje'}</span><span class="small">${m.reason} · ${m.user_name} · ${time(m.created_at)}</span><span class="grow"></span><b class="num">${money(m.amount)}</b></div>`) : html`<div class="empty">Asnjë.</div>`}</div>
         <div class="card"><h3>Shpenzimet e turnit</h3>${cur.expenses.length ? cur.expenses.map(x => html`<div class="row" style="padding:5px 0"><span class="tag">${x.category}</span><span class="small">${x.description || ''} · ${x.method} · ${time(x.created_at)}</span><span class="grow"></span><b class="num">${money(x.amount)}</b></div>`) : html`<div class="empty">Asnjë shpenzim.</div>`}</div>
       </div>
+      ${canHo ? handoverSection(pend, hoHist, op) : ''}
       ${hist.length ? html`<h2 style="margin:24px 0 12px">Historiku</h2>${histTable(hist)}` : ''}`;
+    bindHo(pend);
     $('#mdep', el)?.addEventListener('click', () => moveModal('deposit'));
     $('#mwd', el)?.addEventListener('click', () => moveModal('withdrawal'));
     $('#mexp', el)?.addEventListener('click', () => expenseModal(methods.filter(m => m.active), settings.expense_categories || []));
     $('#mclose', el)?.addEventListener('click', () => closeModal(cur));
     bindHist();
   };
+  const diffTag = d => html`<b class="${d < 0 ? 'neg' : d > 0 ? 'up' : ''}">${money(d)}</b>`;
+  const handoverSection = (pend, hh, op) => html`<h2 style="margin:24px 0 4px">Dorëzimi i parave nga kamarierët</h2>
+    <p class="mut" style="margin:0 0 12px">Cash i arkëtuar nga secili pas dorëzimit të fundit. Numëroni paratë që ju jep dhe regjistrojini.</p>
+    ${pend.length ? html`<div class="staffgrid">${pend.map(p => html`<div class="card ho">
+        <div class="row"><b>${p.name}</b>${p.on_shift ? html`<span class="tag ok">në turn</span>` : ''}<span class="grow"></span><span class="mut small">${p.role}</span></div>
+        <div class="ho-amt">${money(p.expected_cash)}</div>
+        <div class="mut small">${p.payments_count} pagesa${p.card_total ? ` · kartë ${money(p.card_total)}` : ''}${p.cash_refunds ? ` · −${money(p.cash_refunds)} kthime` : ''}</div>
+        <div class="mut small">${p.last_handover_at ? `Dorëzimi i fundit: ${dateTime(p.last_handover_at)}` : 'Asnjë dorëzim më parë'}</div>
+        ${op && (p.payments_count || p.cash_refunds) ? html`<button class="btn ok lg" data-ho="${p.user_id}" style="margin-top:10px;width:100%">Merr paratë</button>` : ''}
+      </div>`)}</div>` : html`<div class="card"><div class="empty">Askush nuk ka para për të dorëzuar.</div></div>`}
+    ${hh.length ? html`<details class="card flat" style="margin-top:12px"><summary style="cursor:pointer;padding:12px">Dorëzimet e fundit (${hh.length})</summary>${table([
+      { h: 'Ora', r: h => dateTime(h.created_at) }, { h: 'Kamarieri', k: 'name' }, { h: 'Pagesa', cls: 'num', k: 'payments_count' },
+      { h: 'Pritej', cls: 'num', r: h => money(h.expected_cash) }, { h: 'Dorëzoi', cls: 'num', r: h => money(h.counted) },
+      { h: 'Diferenca', cls: 'num', r: h => diffTag(h.difference) }, { h: 'Mori', k: 'received_by_name' }, { h: 'Shënim', r: h => h.notes || '' }], hh)}</details>` : ''}`;
+  const bindHo = pend => el.querySelectorAll('[data-ho]').forEach(b => b.addEventListener('click', () => handoverModal(pend.find(p => p.user_id === +b.dataset.ho))));
+  function handoverModal(p) {
+    const exp = p.expected_cash;
+    const m = modal({ title: `Dorëzimi · ${p.name}`, body: html`<div class="paybig"><span class="mut">Duhet të dorëzojë (cash)</span><b>${money(exp)}</b></div>
+      <p class="mut small" style="margin:0">${p.payments_count} pagesa${p.first_at ? ` që nga ${dateTime(p.first_at)}` : ''} · shitje cash ${money(p.cash_sales)}${p.cash_refunds ? ` · kthime cash −${money(p.cash_refunds)}` : ''}${p.card_total ? ` · kartë ${money(p.card_total)} (nuk dorëzohet)` : ''}</p>
+      <label class="f">Sa para dorëzoi realisht<input name="counted" type="number" min="0" step="any" inputmode="decimal"></label>
+      <div class="change" id="hdiff"></div>
+      <label class="f">Shënim <span class="mut small">(i detyrueshëm kur ka diferencë)</span><input name="notes" maxlength="300"></label>`,
+    actions: [{ label: 'Anulo' }, { label: 'Regjistro dorëzimin', cls: 'pri', onClick: async () => {
+      const f = formData(m.el); if (f.counted == null) { toast('Shkruani shumën që dorëzoi.', 'warn'); return false; }
+      const d = Math.round((f.counted - exp) * 100) / 100;
+      if (d !== 0 && (f.notes || '').trim().length < 3) { toast('Ka diferencë: shkruani një shënim.', 'warn'); return false; }
+      const r = await post('/handovers', { user_id: p.user_id, counted: f.counted, notes: f.notes || undefined });
+      toast(r.difference ? `U regjistrua. Diferenca: ${money(r.difference)}` : `${p.name} dorëzoi ${money(r.counted)} ✓`, r.difference < 0 ? 'warn' : 'ok', 6000); draw();
+    } }] });
+    if (device.touch) numpad($('[name=counted]', m.el));
+    $('[name=counted]', m.el).addEventListener('input', e => { const d = Number(e.target.value) - exp; $('#hdiff', m.el).innerHTML = e.target.value === '' ? '' : html`Diferenca: <span class="${d < 0 ? 'neg' : d > 0 ? 'up' : ''}">${money(d)}</span>${d < 0 ? ' (mungesë)' : d > 0 ? ' (tepricë)' : ' ✓'}`.s; });
+  }
   const histTable = h => html`<div class="card flat">${table([
     { h: 'Arka', r: r => `#${r.id}` }, { h: 'Hapur', r: r => html`${dateTime(r.opened_at)}<div class="mut small">${r.opened_by_name}</div>` },
     { h: 'Mbyllur', r: r => r.closed_at ? html`${dateTime(r.closed_at)}<div class="mut small">${r.closed_by_name}</div>` : html`<span class="tag ok">E hapur</span>` },
