@@ -321,3 +321,10 @@ input[type=number] { -moz-appearance: textfield; }
 /* dorëzimi i parave */
 .card.ho { display: flex; flex-direction: column; gap: 4px; }
 .ho-amt { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; margin: 6px 0 2px; }
+/* telefon: menuja "Më shumë" */
+.moregrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.moregrid a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 92px; padding: 10px 6px; border-radius: 14px; background: var(--bg2); border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-weight: 600; font-size: 13.5px; text-align: center; }
+.moregrid a.on { border-color: var(--accent); }
+.moregrid a svg { width: 26px; height: 26px; }
+.moregrid .badge { position: absolute; top: 6px; right: 8px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--bad); color: #fff; font-size: 11px; display: grid; place-items: center; }
+#navmore { position: relative; }

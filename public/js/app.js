@@ -178,7 +178,21 @@ function navHtml() {
   const groups = [['businesses'], ['dashboard', 'tables', 'pos'], ['staff', 'reports', 'products', 'inventory', 'requests', 'register', 'myshift'], ['employees', 'audit', 'settings']];
   const narrow = matchMedia('(max-width:900px)').matches;
   const link = k => html`<a href="#/${k}" data-k="${k}">${icon(VIEWS[k].i)}<span>${narrow && VIEWS[k].short ? VIEWS[k].short : VIEWS[k].t}</span>${k === 'requests' && can('requests.manage') ? html`<b class="badge ${state.pending ? '' : 'hide'}" id="reqbadge">${state.pending}</b>` : ''}</a>`.s;
+  const ordered = groups.flat().filter(k => keys.includes(k));
+  // telefon: 4 faqet kryesore + "Më shumë" për të tjerat (Punonjësit, Arka, Cilësimet...)
+  if (narrow && ordered.length > 5) {
+    navMore = ordered.slice(4);
+    return raw(ordered.slice(0, 4).map(link).join('') + html`<a href="#" id="navmore" data-more="1">${icon('list')}<span>Më shumë</span>${can('requests.manage') ? html`<b class="badge ${state.pending ? '' : 'hide'}" id="morebadge">${state.pending}</b>` : ''}</a>`.s);
+  }
+  navMore = [];
   return raw(groups.map(g => g.filter(k => keys.includes(k))).filter(g => g.length).map(g => g.map(link).join('')).join('<div class="sep"></div>'));
+}
+let navMore = [];
+function moreMenu() {
+  const cur = (location.hash.match(/^#\/([\w-]+)/) || [])[1];
+  const m = modal({ title: 'Më shumë', body: html`<div class="moregrid">${navMore.map(k => html`<a href="#/${k}" class="${k === cur ? 'on' : ''}">${icon(VIEWS[k].i)}<span>${VIEWS[k].t}</span>${k === 'requests' && state.pending ? html`<b class="badge">${state.pending}</b>` : ''}</a>`)}</div>`,
+    actions: [{ label: 'Mbyll' }] });
+  m.el.querySelectorAll('.moregrid a').forEach(a => a.addEventListener('click', () => m.close()));
 }
 function renderShell() {
   $('#app').innerHTML = html`<div class="shell">
@@ -196,6 +210,7 @@ function renderShell() {
   $('#leavelokal')?.addEventListener('click', async () => { await post('/businesses/leave'); applyMe(await get('/auth/me')); location.hash = '#/businesses'; renderShell(); });
   $('#switchu').addEventListener('click', () => logoutNow(false));
   $('#devbtn').addEventListener('click', deviceModal);
+  $('#navmore')?.addEventListener('click', e => { e.preventDefault(); moreMenu(); });
   $('#instbtn').addEventListener('click', installApp);
   armAutolock();
   const tick = () => { const c = $('#clock'); if (c) c.textContent = new Intl.DateTimeFormat('sq-AL', { timeZone: fmt.tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()); };
@@ -229,7 +244,7 @@ function armAutolock() {
 async function refreshBadge() {
   if (!can('requests.manage')) return;
   try { state.pending = (await get('/requests?status=pending')).length; } catch { return; }
-  const b = $('#reqbadge'); if (b) { b.textContent = state.pending; b.classList.toggle('hide', !state.pending); }
+  for (const b of [$('#reqbadge'), $('#morebadge')]) if (b) { b.textContent = state.pending; b.classList.toggle('hide', !state.pending); }
 }
 
 // ---------- Ruteri ----------
@@ -239,7 +254,7 @@ async function route() {
   let k = (location.hash.match(/^#\/(\w+)/) || [])[1];
   if (!allowed(k)) k = allowed('businesses') ? 'businesses' : allowed('dashboard') ? 'dashboard' : 'tables';
   if (!allowed(k)) { $('#view').innerHTML = html`<div class="empty">Nuk keni akses në asnjë modul. Kontaktoni menaxherin.</div>`; return; }
-  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.k === k));
+  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.more ? navMore.includes(k) : a.dataset.k === k));
   if (current.cleanup) { try { current.cleanup(); } catch { /* */ } }
   const v = VIEWS[k], el = $('#view');
   el.innerHTML = html`<div class="empty">Duke u ngarkuar…</div>`; el.scrollTop = 0;
