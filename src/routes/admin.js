@@ -35,7 +35,7 @@ router.get('/employees', can('employees.manage', 'employees.manage_admins', 'rep
 
 const empBody = z.object({
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/, 'Emri i përdoruesit: 3–32 shkronja latine të vogla, numra, . _ -'),
-  password, full_name: z.string().trim().min(2).max(80), role_id: id,
+  password: password.optional(), full_name: z.string().trim().min(2).max(80), role_id: id,
   phone: z.string().max(40).optional().nullable(), position: z.string().max(40).optional().nullable(),
   hire_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(), notes: z.string().max(300).optional().nullable(),
   operator_code: z.string().trim().regex(/^[a-z]{2}\d{3}[a-z]{2}\d{3}$/i, 'Kodi i operatorit: formati i Tatimeve, p.sh. yv791xd353.').or(z.literal('')).nullable().optional(),
@@ -44,10 +44,12 @@ const empBody = z.object({
 
 router.post('/employees', can('employees.manage', 'employees.manage_admins'), wrap(async (req, res) => {
   const b = empBody.parse(req.body);
+  // kamarieri që hyn vetëm me kod nuk ka nevojë për fjalëkalim
+  if (!b.password && !b.pin) throw bad('Vendosni kodin e hyrjes (4 shifra) ose një fjalëkalim.');
   await assertCanManageRole(req, b.role_id);
   const out = await tx(async c => {
     const { rows: [u] } = await c.query('INSERT INTO users(username,password_hash,role_id,created_by,must_change_password,operator_code,pin_hash,pin_lookup,business_id) VALUES ($1,$2,$3,$4,true,$5,$6,$7,$8) RETURNING id, username, role_id',
-      [b.username, await bcrypt.hash(b.password, 10), b.role_id, req.user.id, b.operator_code ? b.operator_code.toLowerCase() : null,
+      [b.username, await bcrypt.hash(b.password || require('crypto').randomBytes(24).toString('hex'), 10), b.role_id, req.user.id, b.operator_code ? b.operator_code.toLowerCase() : null,
         b.pin ? await bcrypt.hash(b.pin, 10) : null, b.pin ? pinLookup(req.user.bid, b.pin) : null, req.user.bid]).catch(e => { if (e.code === '23505') throw conflict(String(e.constraint).includes('pin') ? 'Ky kod hyrjeje e ka një punonjës tjetër i këtij lokali. Zgjidhni një tjetër.' : 'Ky emër përdoruesi ekziston.'); throw e; });
     await c.query('INSERT INTO employees(user_id,full_name,phone,position,hire_date,notes) VALUES ($1,$2,$3,$4,$5,$6)', [u.id, b.full_name, b.phone || null, b.position || null, b.hire_date || null, b.notes || null]);
     const { password: _p, pin: _pin, ...log } = b; log.has_pin = !!b.pin;

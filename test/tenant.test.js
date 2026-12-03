@@ -166,7 +166,8 @@ test('Terminal i përbashkët: hyrje vetëm me kodin 4-shifror', async () => {
   // i njëjti kod në lokalin tjetër hap llogarinë e atij lokali, jo këtë
   assert.equal(ok(await new Client().post('/api/auth/pin-code', { pin: '4827', lokal: C.b.slug })).user.username, 'dritan');
   // kamarier i ri që s'ka ndryshuar kurrë fjalëkalimin hyn direkt me kod
-  ok(await ownA.post('/api/employees', { username: 'eri', password: 'Kamarier-1', full_name: 'Eri', role_id: C.roles.waiter, pin: '6204' }), 201);
+  ok(await ownA.post('/api/employees', { username: 'eri', full_name: 'Eri', role_id: C.roles.waiter, pin: '6204' }), 201); // pa fjalëkalim
+  assert.equal((await ownA.post('/api/employees', { username: 'pa.asgje', full_name: 'Pa Asgjë', role_id: C.roles.waiter })).status, 400, 'duhet kod ose fjalëkalim');
   const e = new Client(); ok(await e.post('/api/auth/pin-code', { pin: '6204', lokal: C.a.slug })); ok(await e.get('/api/tables'));
   // pronari i ndryshon kodin kamarierit
   const beniId = ok(await ownA.get('/api/employees')).find(x => x.username === 'beni').id;

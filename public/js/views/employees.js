@@ -36,7 +36,7 @@ export async function render(el) {
     const m = modal({ title: e ? (e.full_name || e.username) : 'Punonjës i ri', wide: true, body: html`
       <div class="grid2"><label class="f">Emri dhe mbiemri<input name="full_name" value="${e?.full_name || ''}" maxlength="80"></label>
         <label class="f">Emri i përdoruesit (për hyrje)<input name="username" value="${e?.username || ''}" ${e ? raw('disabled') : ''} autocapitalize="none" placeholder="p.sh. ana.k"></label></div>
-      ${e ? '' : html`<label class="f">Fjalëkalimi fillestar (min. 8; do ta ndryshojë në hyrjen e parë)<input name="password" type="text" minlength="8" autocomplete="off"></label>`}
+      ${e ? '' : html`<label class="f">Fjalëkalimi (opsional — kamarieri me kod nuk ka nevojë; min. 8 nëse e vendosni)<input name="password" type="text" autocomplete="off" placeholder="bosh = hyn vetëm me kod"></label>`}
       <div class="grid2"><label class="f">Roli<select name="role_id" ${self ? raw('disabled') : ''}>${(self ? [{ id: e.role_id, name: e.role_name }] : roles).map(r => html`<option value="${r.id}" ${r.id === e?.role_id ? raw('selected') : ''}>${r.name}</option>`)}</select></label>
         <label class="f">Pozicioni<input name="position" value="${e?.position || ''}" maxlength="40" placeholder="p.sh. Kamarier, Banakier"></label></div>
       <div class="grid2"><label class="f">Kodi i operatorit (Tatimet)<input name="operator_code" value="${e?.operator_code || ''}" placeholder="p.sh. yv791xd353" autocapitalize="none"></label>
@@ -54,8 +54,11 @@ export async function render(el) {
       if (f.pin) body.pin = f.pin; else if (f.pin_remove) body.pin = '';
       if (!self) body.role_id = +f.role_id;
       if (e) { if (!self) body.active = f.active; await patch(`/employees/${e.id}`, body); }
-      else await post('/employees', { ...body, username: f.username.toLowerCase(), password: f.password });
-      toast(e ? 'U ruajt.' : `Llogaria u krijua. Hyrja: ${f.username.toLowerCase()}`, 'ok', 6000); draw();
+      else {
+        if (!f.pin && !f.password) { toast('Vendosni kodin e hyrjes (4 shifra) ose një fjalëkalim.', 'warn'); return false; }
+        await post('/employees', { ...body, username: f.username.toLowerCase(), ...(f.password ? { password: f.password } : {}) });
+      }
+      toast(e ? 'U ruajt.' : f.pin ? `U krijua. ${f.full_name} hyn me kodin ${f.pin}.` : `Llogaria u krijua. Hyrja: ${f.username.toLowerCase()}`, 'ok', 7000); draw();
     } }] });
   }
   function resetPw(e) {
