@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pos
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ndryshoje-kete}
+      POSTGRES_DB: pos
+    volumes:
+      - pos-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pos"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://pos:${DB_PASSWORD:-ndryshoje-kete}@db:5432/pos
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin1234}
+      APP_SECRET: ${APP_SECRET:?Vendosni APP_SECRET në .env (enkripton certifikatën fiskale)}
+      PORT: 3000
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    ports:
+      - "3000:3000"
+
+volumes:
+  pos-data:

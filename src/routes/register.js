@@ -1,0 +1,128 @@
+'use strict';
+const express = require('express');
+const { z } = require('zod');
+const { q, tx } = require('../db');
+const { wrap, bad, notFound, conflict, money, audit, emit, settings } = require('../core');
+const { can } = require('./auth');
+const fiscal = require('../fiscal/service');
+
+const router = express.Router();
+const id = z.coerce.number().int().positive();
+
+/** Përmbledhja e një arke: shitje sipas metodës, rimbursime, lëvizje, shpenzime, cash i pritshëm. */
+async function registerSummary(c, regId) {
+  const { rows: [r] } = await c.query(`SELECT r.*, coalesce(e1.full_name,u1.username) opened_by_name, coalesce(e2.full_name,u2.username) closed_by_name
+      FROM cash_registers r JOIN users u1 ON u1.id=r.opened_by LEFT JOIN employees e1 ON e1.user_id=u1.id
+      LEFT JOIN users u2 ON u2.id=r.closed_by LEFT JOIN employees e2 ON e2.user_id=u2.id WHERE r.id=$1`, [regId]);
+  if (!r) throw notFound('Arka nuk u gjet.');
+  const { rows: byMethod } = await c.query(`
+    SELECT m.id, m.name, m.is_cash,
+      COALESCE((SELECT sum(amount) FROM payments p WHERE p.register_id=$1 AND p.method_id=m.id),0) sales,
+      COALESCE((SELECT count(*) FROM payments p WHERE p.register_id=$1 AND p.method_id=m.id),0)::int count,
+      COALESCE((SELECT sum(f.amount) FROM refunds f JOIN payments p ON p.id=f.payment_id WHERE f.register_id=$1 AND p.method_id=m.id),0) refunds,
+      COALESCE((SELECT sum(amount) FROM expenses x WHERE x.register_id=$1 AND x.method_id=m.id),0) expenses
+      FROM payment_methods m ORDER BY m.sort, m.id`, [regId]);
+  const { rows: moves } = await c.query(`SELECT cm.*, coalesce(e.full_name,u.username) user_name FROM cash_movements cm JOIN users u ON u.id=cm.user_id LEFT JOIN employees e ON e.user_id=u.id WHERE register_id=$1 ORDER BY id`, [regId]);
+  const { rows: expenses } = await c.query(`SELECT x.*, m.name method, coalesce(e.full_name,u.username) user_name FROM expenses x JOIN payment_methods m ON m.id=x.method_id JOIN users u ON u.id=x.user_id LEFT JOIN employees e ON e.user_id=u.id WHERE register_id=$1 ORDER BY id`, [regId]);
+  const { rows: [pur] } = await c.query(`SELECT COALESCE(sum(total),0) s FROM purchases WHERE register_id=$1 AND paid_from_register`, [regId]);
+  const cash = byMethod.filter(m => m.is_cash);
+  const deposits = moves.filter(m => m.type === 'deposit').reduce((a, m) => a + m.amount, 0);
+  const withdrawals = moves.filter(m => m.type === 'withdrawal').reduce((a, m) => a + m.amount, 0);
+  const cashSales = cash.reduce((a, m) => a + m.sales, 0), cashRefunds = cash.reduce((a, m) => a + m.refunds, 0), cashExp = cash.reduce((a, m) => a + m.expenses, 0);
+  const expected = money(r.opening_cash + cashSales - cashRefunds + deposits - withdrawals - cashExp - pur.s);
+  const totalSales = money(byMethod.reduce((a, m) => a + m.sales - m.refunds, 0));
+  return { register: r, by_method: byMethod, movements: moves, expenses, purchases_cash: money(pur.s),
+    totals: { opening: r.opening_cash, cash_sales: money(cashSales), cash_refunds: money(cashRefunds), deposits: money(deposits), withdrawals: money(withdrawals),
+      cash_expenses: money(cashExp), purchases_cash: money(pur.s), expected_cash: r.status === 'closed' ? r.expected_cash : expected, net_sales: totalSales } };
+}
+
+router.get('/register/current', can('register.view', 'register.operate', 'payments.process'), wrap(async (req, res) => {
+  const { rows: [r] } = await q(`SELECT id FROM cash_registers WHERE status='open'`);
+  if (!r) return res.json({ open: false });
+  const sum = await registerSummary({ query: q }, r.id);
+  const { rows: [{ n }] } = await q(`SELECT count(*)::int n FROM orders WHERE status IN ('open','awaiting_payment')`);
+  res.json({ open: true, ...sum, open_orders: n });
+}));
+
+router.get('/register/history', can('register.view'), wrap(async (req, res) => {
+  const { rows } = await q(`SELECT r.*, coalesce(e1.full_name,u1.username) opened_by_name, coalesce(e2.full_name,u2.username) closed_by_name
+      FROM cash_registers r JOIN users u1 ON u1.id=r.opened_by LEFT JOIN employees e1 ON e1.user_id=u1.id
+      LEFT JOIN users u2 ON u2.id=r.closed_by LEFT JOIN employees e2 ON e2.user_id=u2.id ORDER BY r.id DESC LIMIT 100`);
+  res.json(rows);
+}));
+router.get('/register/:id', can('register.view'), wrap(async (req, res) => res.json(await registerSummary({ query: q }, id.parse(req.params.id)))));
+
+router.post('/register/open', can('register.operate'), wrap(async (req, res) => {
+  const b = z.object({ opening_cash: z.number().nonnegative().max(1e8), notes: z.string().max(300).optional() }).parse(req.body);
+  let dep = null;
+  const out = await tx(async c => {
+    const { rows: [r] } = await c.query(`INSERT INTO cash_registers(opened_by,opening_cash,notes) VALUES ($1,$2,$3) RETURNING *`, [req.user.id, money(b.opening_cash), b.notes || null])
+      .catch(e => { if (e.code === '23505') throw conflict('Arka është tashmë e hapur.'); throw e; });
+    // deklarimi ditor i arkës te Tatimet (INITIAL), para faturës së parë cash
+    dep = await fiscal.registerCashDeposit(c, req.user, { registerId: r.id, operation: 'INITIAL', amount: r.opening_cash });
+    await audit(c, req, 'register.open', { entity: 'cash_register', entityId: r.id, newValue: { opening_cash: r.opening_cash } });
+    return r;
+  });
+  if (dep) out.fiscal_deposit = await fiscal.sendCashDeposit(dep);
+  emit('register'); res.status(201).json(out);
+}));
+
+router.post('/register/close', can('register.operate'), wrap(async (req, res) => {
+  const b = z.object({ counted_cash: z.number().nonnegative().max(1e8), notes: z.string().max(300).optional(), force: z.boolean().default(false) }).parse(req.body);
+  const out = await tx(async c => {
+    const { rows: [r] } = await c.query(`SELECT * FROM cash_registers WHERE status='open' FOR UPDATE`);
+    if (!r) throw conflict('Nuk ka arkë të hapur.');
+    const { rows: [{ n }] } = await c.query(`SELECT count(*)::int n FROM orders WHERE status IN ('open','awaiting_payment')`);
+    if (n > 0 && !b.force) throw conflict(`Ka ${n} tavolina të hapura pa paguar. Konfirmoni për ta mbyllur gjithsesi.`, { open_orders: n });
+    const sum = await registerSummary(c, r.id);
+    const expected = sum.totals.expected_cash, counted = money(b.counted_cash), diff = money(counted - expected);
+    await c.query(`UPDATE cash_registers SET status='closed', closed_by=$1, closed_at=now(), expected_cash=$2, counted_cash=$3, difference=$4, notes=COALESCE($5,notes) WHERE id=$6`,
+      [req.user.id, expected, counted, diff, b.notes || null, r.id]);
+    await audit(c, req, 'register.close', { entity: 'cash_register', entityId: r.id, newValue: { expected, counted, difference: diff, open_orders: n }, reason: b.notes });
+    return registerSummary(c, r.id);
+  });
+  emit('register'); res.json(out);
+}));
+
+router.post('/register/movements', can('register.cash_moves'), wrap(async (req, res) => {
+  const b = z.object({ type: z.enum(['deposit', 'withdrawal']), amount: z.number().positive().max(1e8), reason: z.string().trim().min(3, 'Shkruani arsyen.').max(200) }).parse(req.body);
+  let dep = null;
+  const out = await tx(async c => {
+    const { rows: [r] } = await c.query(`SELECT id FROM cash_registers WHERE status='open' FOR SHARE`);
+    if (!r) throw conflict('Arka nuk është e hapur.');
+    const { rows: [m] } = await c.query('INSERT INTO cash_movements(register_id,type,amount,reason,user_id) VALUES ($1,$2,$3,$4,$5) RETURNING *', [r.id, b.type, money(b.amount), b.reason, req.user.id]);
+    if (b.type === 'withdrawal') dep = await fiscal.registerCashDeposit(c, req.user, { registerId: r.id, operation: 'WITHDRAW', amount: m.amount });
+    await audit(c, req, `register.${b.type}`, { entity: 'cash_register', entityId: r.id, newValue: { amount: m.amount }, reason: b.reason });
+    return m;
+  });
+  if (dep) out.fiscal_deposit = await fiscal.sendCashDeposit(dep);
+  emit('register'); res.status(201).json(out);
+}));
+
+// ---------- Shpenzimet ----------
+router.get('/expenses', can('expenses.create', 'reports.view'), wrap(async (req, res) => {
+  const f = z.object({ from: z.string().optional(), to: z.string().optional() }).parse(req.query);
+  const p = [], w = [];
+  if (f.from) { p.push(f.from); w.push(`x.created_at >= $${p.length}::date`); }
+  if (f.to) { p.push(f.to); w.push(`x.created_at < $${p.length}::date + 1`); }
+  const { rows } = await q(`SELECT x.*, m.name method, coalesce(e.full_name,u.username) user_name FROM expenses x JOIN payment_methods m ON m.id=x.method_id
+      JOIN users u ON u.id=x.user_id LEFT JOIN employees e ON e.user_id=u.id ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY x.id DESC LIMIT 300`, p);
+  res.json(rows);
+}));
+router.post('/expenses', can('expenses.create'), wrap(async (req, res) => {
+  const s = await settings();
+  const b = z.object({ category: z.string().trim().min(1).max(40), amount: z.number().positive().max(1e8), description: z.string().max(200).optional(), method_id: id }).parse(req.body);
+  const out = await tx(async c => {
+    const { rows: [m] } = await c.query('SELECT * FROM payment_methods WHERE id=$1', [b.method_id]);
+    if (!m) throw bad('Mënyrë pagese e pavlefshme.');
+    const { rows: [r] } = await c.query(`SELECT id FROM cash_registers WHERE status='open' FOR SHARE`);
+    if (m.is_cash && !r) throw conflict('Shpenzimet me cash kërkojnë arkë të hapur.');
+    const { rows: [x] } = await c.query('INSERT INTO expenses(register_id,category,amount,description,method_id,user_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
+      [r ? r.id : null, b.category, money(b.amount), b.description || null, b.method_id, req.user.id]);
+    await audit(c, req, 'expense.create', { entity: 'expense', entityId: x.id, newValue: { ...b, known_category: (s.expense_categories || []).includes(b.category) } });
+    return x;
+  });
+  emit('register'); res.status(201).json(out);
+}));
+
+module.exports = { router, registerSummary };

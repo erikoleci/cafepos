@@ -1,0 +1,29 @@
+{
+  "name": "cafe-pos",
+  "version": "1.0.0",
+  "description": "Sistem POS për kafe & bar — Node.js + PostgreSQL",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "migrate": "node --env-file-if-exists=.env -e \"require('./src/db').migrate().then(()=>require('./src/seed').seed()).then(()=>process.exit(0))\"",
+    "test": "node --test --test-concurrency=1 test/e2e.test.js test/fiscal.test.js test/tenant.test.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "node-forge": "^1.4.4",
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "xml-crypto": "^6.4.0",
+    "zod": "^4.6.7"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}
