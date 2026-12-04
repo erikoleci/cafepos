@@ -61,15 +61,6 @@ const BOTTLED = { 'Birra': 'shishe', 'Heineken': 'shishe', 'Corona': 'shishe', '
   'Freskuese': 'shishe', 'Red Bull': 'kanace', 'Ujë Vitamina': 'shishe', 'Ujë': 'shishe', 'Glina': 'shishe', 'Glina Limon': 'shishe', 'Biter': 'shishe' };
 // Kafja dhe qumështi ndiqen në PAKO me dorë (Hyrje kur blihen, Zbritje kur hapen), jo me gram për filxhan.
 const PACK_ITEMS = [['Kafe', 2], ['Qumësht', 2]];
-// 1 pako kafe = 100 kafe; 1 pako qumësht = 30 makiato ose 20 kapuçino (njësoj si migrimi 011)
-function coffeeRecipe(name) {
-  const n = name.toLowerCase().replace(/ç/g, 'c').replace(/ë/g, 'e');
-  if (/(kapu|cappu)/.test(n)) return [['Kafe', 0.01], ['Qumësht', 0.05]];
-  if (/(makiat|macchiat)/.test(n)) return [['Kafe', 0.01], ['Qumësht', 0.033]];
-  if (/^(kafe|espres|ekspres)/.test(n) && !/(turke|frap|ftohte|freddo|ice|late|latte)/.test(n))
-    return /qumesht/.test(n) ? [['Kafe', 0.01], ['Qumësht', 0.033]] : [['Kafe', 0.01]];
-  return null;
-}
 
 const SETTINGS = {
   business: { name: 'Bar Kafe', address: '', nipt: '', phone: '', logo: null, receipt_footer: 'Faleminderit!' },
@@ -145,13 +136,12 @@ async function seedBusiness(c, bid, { name, city, tablesIn = 12, tablesOut = 12,
     const cat = (await c.query('INSERT INTO categories(name,sort) VALUES ($1,$2) RETURNING id', [catName, ++catSort])).rows[0].id;
     let s = 0;
     for (const [pname, price] of prods) {
-      const bottled = BOTTLED[pname], coffee = !bottled && coffeeRecipe(pname);
+      const bottled = BOTTLED[pname];
       const pid = (await c.query('INSERT INTO products(category_id,name,price,track_stock,sort) VALUES ($1,$2,$3,$4,$5) RETURNING id',
-        [cat, pname, price, !!(bottled || coffee), ++s])).rows[0].id;
-      if (coffee) for (const [iname, q] of coffee) await c.query('INSERT INTO product_recipes(product_id,item_id,quantity) VALUES ($1,$2,$3)', [pid, items[iname], q]);
+        [cat, pname, price, !!bottled, ++s])).rows[0].id;
       if (bottled) await c.query('INSERT INTO product_recipes(product_id,item_id,quantity) VALUES ($1,$2,1)', [pid, await item(pname, bottled)]);
     }
   }
 }
 
-module.exports = { seed, seedBusiness, PERMISSIONS, coffeeRecipe };
+module.exports = { seed, seedBusiness, PERMISSIONS };

@@ -289,7 +289,14 @@ async function payModal() {
     if (!reg.open) return openRegisterModal(payModal);
   }
   const methods = (await get('/payment-methods')).filter(m => m.active);
-  const o = P.order; P.paying = true;
+  const o = P.order;
+  if (o.total <= 0 && o.items.some(i => i.status !== 'void')) {
+    // porosi 0 L (p.sh. kafe stafi): mbyllet pa pagesë
+    if (!(await confirmDialog(`${o.table_label}: totali është 0 L (p.sh. kafe stafi). Ta mbyll pa pagesë?`, { label: 'Mbyll me 0 L' }))) return;
+    try { afterPay(await post(`/orders/${o.id}/pay`, { method_id: methods[0]?.id, idempotency_key: uuid() })); } catch (e) { toast(e.message, 'bad'); }
+    return;
+  }
+  P.paying = true;
   let method = methods[0]?.id, mode = 'all', parts = 2, sel = {}, key = uuid();
   const unpaid = o.items.filter(i => i.status !== 'void' && i.paid_qty < i.quantity);
   const factor = state.tax?.enabled && !state.tax?.included ? 1 + state.tax.rate / 100 : 1;

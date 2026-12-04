@@ -374,7 +374,19 @@ router.post('/orders/:id/pay', can('payments.process'), wrap(async (req, res) =>
 
     await sendPending(c, req, oid);
     const { total } = await recalc(c, oid);
-    if (total <= 0) throw bad('Porosia është bosh.');
+    if (total <= 0) {
+      // p.sh. "Kafe Staf" 0 L: mbyllet pa pagesë (s'ka para, s'ka faturë tatimore); stoku zbritet si zakonisht
+      const { rows: [{ n }] } = await c.query(`SELECT count(*)::int n FROM order_items WHERE order_id=$1 AND status<>'void'`, [oid]);
+      if (!n) throw bad('Porosia është bosh.');
+      if (await paidSoFar(c, oid) > 0) throw conflict('Kjo porosi ka pagesa; nuk mbyllet si 0 L.');
+      await c.query(`UPDATE order_items SET paid_qty=quantity WHERE order_id=$1 AND status<>'void'`, [oid]);
+      await c.query(`UPDATE orders SET status='paid', closed_at=now(), closed_by=$1, version=version+1 WHERE id=$2`, [req.user.id, oid]);
+      low = await deductStock(c, req, oid);
+      await audit(c, req, 'order.close', { entity: 'order', entityId: oid, newValue: { total: 0, table: o.table_label, free: true } });
+      const d = await orderDetail(c, oid);
+      d.last_payment = { id: null, amount: 0, change: 0, tendered: 0 };
+      return d;
+    }
     const remaining = money(total - await paidSoFar(c, oid));
     if (remaining <= 0) throw conflict('Kjo porosi është paguar tashmë.');
 

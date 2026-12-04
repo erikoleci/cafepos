@@ -83,3 +83,20 @@ test('Kamarieri hap arkën në mëngjes dhe e mbyll në darkë (verbërisht, me 
   const audit = ok(await own.get('/api/audit?action=register.open'));
   assert.ok((audit.rows || audit).some(a => a.action === 'register.open'));
 });
+
+test('Porosia 0 L (kafe stafi) mbyllet pa pagesë, pa ndikuar arkën', async () => {
+  const p = ok(await own.get('/api/products')).find(x => x.name === 'Kafe');
+  ok(await own.post('/api/products', { name: 'Kafe Staf', price: 0, category_id: p.category_id, active: true, available: true, track_stock: false, recipe: [] }), 201);
+  const staf = ok(await ana.get('/api/products')).find(x => x.name === 'Kafe Staf');
+  ok(await ana.post('/api/register/open', { opening_cash: 500 }), 201);
+  const cash = ok(await ana.get('/api/payment-methods')).find(m => m.is_cash);
+  const t = ok(await ana.get('/api/tables')).tables[2];
+  const o = ok(await ana.post('/api/orders', { table_id: t.id }), 201);
+  assert.equal((await ana.post(`/api/orders/${o.id}/pay`, { method_id: cash.id, idempotency_key: key() })).status, 400, 'bosh nuk mbyllet');
+  ok(await ana.post(`/api/orders/${o.id}/items`, { product_id: staf.id, quantity: 2 }));
+  const d = ok(await ana.post(`/api/orders/${o.id}/pay`, { method_id: cash.id, idempotency_key: key() }));
+  assert.equal(d.status, 'paid'); assert.equal(d.last_payment.amount, 0);
+  const tb = ok(await ana.get('/api/tables')).tables.find(x => x.id === t.id);
+  assert.ok(!tb.order_id, 'tavolina u lirua');
+  assert.equal(ok(await ana.post('/api/register/close', { counted_cash: 500 })).register.matched, true, 'arka s’preket');
+});
