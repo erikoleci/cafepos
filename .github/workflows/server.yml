@@ -48,6 +48,6 @@ jobs:
             uninstall) $SSH 'bash -s' < $D/uninstall.sh ;;
             # Ku Dalim Sonte (repo erikoleci/dalimsonte) në të njëjtin server
             kudalim-install) test -n "$KUDALIM_DOMAIN" || { echo "Mungon variabla KUDALIM_DOMAIN"; exit 1; }
-              $SSH 'curl -fsSL https://raw.githubusercontent.com/erikoleci/dalimsonte/main/deploy/install.sh -o /root/kudalim-install.sh' && $SSH "KUDALIM_DOMAIN='$KUDALIM_DOMAIN' ADMIN_PASSWORD='$KUDALIM_ADMIN_PASSWORD' bash /root/kudalim-install.sh </dev/null" ;;
+              $SSH 'curl -fsSL https://raw.githubusercontent.com/erikoleci/dalimsonte/main/deploy/install.sh -o /root/kudalim-install.sh' && $SSH "KUDALIM_DOMAIN=$(printf %q "$KUDALIM_DOMAIN") ADMIN_PASSWORD=$(printf %q "$KUDALIM_ADMIN_PASSWORD") bash /root/kudalim-install.sh </dev/null" ;;
             kudalim-update) $SSH 'bash /opt/kudalim/deploy/update.sh' ;;
           esac
