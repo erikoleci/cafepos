@@ -10,7 +10,7 @@ on:
         description: "Çfarë të bëjë"
         required: true
         type: choice
-        options: [status, inspect, install, migrate, update, backup, uninstall]
+        options: [status, inspect, install, migrate, update, backup, uninstall, kudalim-install, kudalim-update]
 concurrency: server
 jobs:
   run:
@@ -33,10 +33,12 @@ jobs:
           APP_SECRET: ${{ secrets.APP_SECRET }}
           SOURCE_URL: ${{ secrets.SUPABASE_POS_URL || secrets.DATABASE_URL }}
           POS_DOMAIN: ${{ vars.POS_DOMAIN }}
+          KUDALIM_DOMAIN: ${{ vars.KUDALIM_DOMAIN }}
+          KUDALIM_ADMIN_PASSWORD: ${{ secrets.KUDALIM_ADMIN_PASSWORD }}
         run: |
           D=deploy/contabo
           case "${{ inputs.task }}" in
-            status)  $SSH 'uptime; df -h / | tail -1; free -m | sed -n 2p; cd /opt/cafepos/deploy/contabo 2>/dev/null && docker compose ps --format "{{.Service}} {{.Status}}"; ls -1t /opt/backups 2>/dev/null | head -3' ;;
+            status)  $SSH 'uptime; df -h / | tail -1; free -m | sed -n 2p; cd /opt/cafepos/deploy/contabo 2>/dev/null && docker compose ps --format "{{.Service}} {{.Status}}"; ls -1t /opt/backups 2>/dev/null | head -4; cd /opt/kudalim/deploy 2>/dev/null && docker compose ps --format "kudalim {{.Service}} {{.Status}}"' ;;
             # skripti kopjohet si skedar (jo përmes stdin), që apt/docker të mos e "hanë" gjatë ekzekutimit
             inspect) $SSH 'bash -s' < $D/inspect.sh ;;
             install) $SSH 'cat > /root/cafepos-install.sh' < $D/install.sh && $SSH "POS_DOMAIN='$POS_DOMAIN' APP_SECRET='$APP_SECRET' bash /root/cafepos-install.sh </dev/null" ;;
@@ -44,4 +46,8 @@ jobs:
             update)  $SSH 'bash /opt/cafepos/deploy/contabo/update.sh' ;;
             backup)  $SSH '/usr/local/bin/cafepos-backup' ;;
             uninstall) $SSH 'bash -s' < $D/uninstall.sh ;;
+            # Ku Dalim Sonte (repo erikoleci/dalimsonte) në të njëjtin server
+            kudalim-install) test -n "$KUDALIM_DOMAIN" || { echo "Mungon variabla KUDALIM_DOMAIN"; exit 1; }
+              $SSH 'curl -fsSL https://raw.githubusercontent.com/erikoleci/dalimsonte/main/deploy/install.sh -o /root/kudalim-install.sh' && $SSH "KUDALIM_DOMAIN='$KUDALIM_DOMAIN' ADMIN_PASSWORD='$KUDALIM_ADMIN_PASSWORD' bash /root/kudalim-install.sh </dev/null" ;;
+            kudalim-update) $SSH 'bash /opt/kudalim/deploy/update.sh' ;;
           esac
