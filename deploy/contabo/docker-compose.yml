@@ -1,0 +1,55 @@
+# Serveri Contabo: databaza + POS + HTTPS automatik (Caddy + Let's Encrypt).
+# Databaza nuk hapet në internet: e sheh vetëm POS-i brenda rrjetit të Docker-it.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?mungon DB_ADMIN_PASSWORD}
+      APP_DB_PASSWORD: ${DB_PASSWORD:?mungon DB_PASSWORD}
+    volumes:
+      - pos-db:/var/lib/postgresql/data
+      - ../../docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pos"]
+      interval: 5s
+      retries: 30
+    shm_size: 128mb
+
+  app:
+    build: ../..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://pos_app:${DB_PASSWORD}@db:5432/pos
+      DB_SSL: "0"
+      DB_POOL_MAX: "10"
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?mungon ADMIN_PASSWORD}
+      # duhet i NJËJTI si në Render: me të enkriptohen certifikatat fiskale
+      APP_SECRET: ${APP_SECRET:?mungon APP_SECRET}
+      PORT: 3000
+      COOKIE_SECURE: "1"
+      TRUST_PROXY: "1"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      POS_DOMAIN: ${POS_DOMAIN:?mungon POS_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  pos-db:
+  caddy-data:
+  caddy-config:

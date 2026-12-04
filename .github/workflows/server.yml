@@ -1,0 +1,45 @@
+# Menaxhimi i serverit Contabo nga GitHub (pa pasur nevojë për terminal).
+# Sekretet (Settings → Secrets → Actions): SERVER_HOST, SERVER_PASSWORD ose SERVER_SSH_KEY,
+# APP_SECRET, SUPABASE_POS_URL. Variabla: POS_DOMAIN.
+# KUJDES: regjistrat e këtij repo-je janë publikë; skriptet nuk shtypin asnjë sekret.
+name: Serveri
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Çfarë të bëjë"
+        required: true
+        type: choice
+        options: [status, install, migrate, update, backup]
+concurrency: server
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lidhja SSH
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          KEY: ${{ secrets.SERVER_SSH_KEY }}
+          PASS: ${{ secrets.SERVER_PASSWORD }}
+        run: |
+          test -n "$HOST" || { echo "Mungon SERVER_HOST"; exit 1; }
+          mkdir -p ~/.ssh && ssh-keyscan -T 20 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          if [ -n "$KEY" ]; then printf '%s\n' "$KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id; echo "SSH=ssh -i $HOME/.ssh/id root@$HOST" >> $GITHUB_ENV
+          else sudo apt-get install -y -qq sshpass >/dev/null; echo "SSHPASS=$PASS" >> $GITHUB_ENV; echo "SSH=sshpass -e ssh -o PubkeyAuthentication=no root@$HOST" >> $GITHUB_ENV; fi
+      - name: ${{ inputs.task }}
+        env:
+          APP_SECRET: ${{ secrets.APP_SECRET }}
+          SOURCE_URL: ${{ secrets.SUPABASE_POS_URL }}
+          POS_DOMAIN: ${{ vars.POS_DOMAIN }}
+        run: |
+          D=deploy/contabo
+          case "${{ inputs.task }}" in
+            status)  $SSH 'uptime; df -h / | tail -1; free -m | sed -n 2p; cd /opt/cafepos/deploy/contabo 2>/dev/null && docker compose ps --format "{{.Service}} {{.Status}}"; ls -1t /opt/backups 2>/dev/null | head -3' ;;
+            # skripti kopjohet si skedar (jo përmes stdin), që apt/docker të mos e "hanë" gjatë ekzekutimit
+            install) $SSH 'cat > /root/cafepos-install.sh' < $D/install.sh && $SSH "POS_DOMAIN='$POS_DOMAIN' APP_SECRET='$APP_SECRET' bash /root/cafepos-install.sh </dev/null" ;;
+            migrate) $SSH "SOURCE_URL='$SOURCE_URL' bash /opt/cafepos/deploy/contabo/migrate-from-supabase.sh </dev/null" ;;
+            update)  $SSH 'bash /opt/cafepos/deploy/contabo/update.sh' ;;
+            backup)  $SSH '/usr/local/bin/cafepos-backup' ;;
+          esac
