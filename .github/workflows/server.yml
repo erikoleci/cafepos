@@ -1,6 +1,6 @@
 # Menaxhimi i serverit Contabo nga GitHub (pa pasur nevojë për terminal).
 # Sekretet (Settings → Secrets → Actions): SERVER_HOST, SERVER_PASSWORD ose SERVER_SSH_KEY,
-# APP_SECRET, SUPABASE_POS_URL. Variabla: POS_DOMAIN.
+# APP_SECRET, SUPABASE_POS_URL (ose DATABASE_URL). Variabla: POS_DOMAIN.
 # KUJDES: regjistrat e këtij repo-je janë publikë; skriptet nuk shtypin asnjë sekret.
 name: Serveri
 on:
@@ -31,7 +31,7 @@ jobs:
       - name: ${{ inputs.task }}
         env:
           APP_SECRET: ${{ secrets.APP_SECRET }}
-          SOURCE_URL: ${{ secrets.SUPABASE_POS_URL }}
+          SOURCE_URL: ${{ secrets.SUPABASE_POS_URL || secrets.DATABASE_URL }}
           POS_DOMAIN: ${{ vars.POS_DOMAIN }}
         run: |
           D=deploy/contabo
