@@ -114,9 +114,9 @@ const PENDING_SQL = `
   CROSS JOIN LATERAL (SELECT count(*)::int n,
       COALESCE(sum(pp.amount) FILTER (WHERE m.is_cash),0) cash, COALESCE(sum(pp.amount) FILTER (WHERE NOT m.is_cash),0) card,
       COALESCE(max(pp.id), COALESCE(l.last_payment_id,0)) maxid, min(pp.created_at) first_at
-    FROM payments pp JOIN payment_methods m ON m.id=pp.method_id WHERE pp.cashier_id=u.id AND pp.id > COALESCE(l.last_payment_id,0)) p
+    FROM payments pp JOIN payment_methods m ON m.id=pp.method_id WHERE pp.cashier_id=u.id AND NOT pp.backfill AND pp.id > COALESCE(l.last_payment_id,0)) p
   CROSS JOIN LATERAL (SELECT COALESCE(sum(ff.amount) FILTER (WHERE m.is_cash),0) s, COALESCE(max(ff.id), COALESCE(l.last_refund_id,0)) maxid
-    FROM refunds ff JOIN payments pp ON pp.id=ff.payment_id JOIN payment_methods m ON m.id=pp.method_id WHERE ff.user_id=u.id AND pp.cashier_id=u.id AND ff.id > COALESCE(l.last_refund_id,0)) f
+    FROM refunds ff JOIN payments pp ON pp.id=ff.payment_id JOIN payment_methods m ON m.id=pp.method_id WHERE ff.user_id=u.id AND pp.cashier_id=u.id AND NOT ff.backfill AND ff.id > COALESCE(l.last_refund_id,0)) f
   WHERE u.business_id = app_bid()`;
 
 const shapePending = r => ({ ...r, expected_cash: money(r.cash_sales - r.cash_refunds), cash_sales: money(r.cash_sales), card_total: money(r.card_total), cash_refunds: money(r.cash_refunds) });

@@ -30,6 +30,7 @@ const VIEWS = {
   requests: { t: 'Çfarë duhet të marrim?', short: 'Kërkesat', i: 'cart', p: ['requests.create', 'requests.manage'], m: () => import('./views/requests.js') },
   register: { t: 'Arka', i: 'cash', p: ['register.view', 'register.operate'], m: () => import('./views/register.js') },
   staff: { t: 'Kamarierët', i: 'users', p: ['reports.view'], m: () => import('./views/staff.js') },
+  backfill: { t: 'Shitjet e kaluara', short: 'Të kaluarat', i: 'clock', p: ['sales.backfill'], m: () => import('./views/backfill.js') },
   reports: { t: 'Raportet', i: 'chart', p: ['reports.view'], m: () => import('./views/reports.js') },
   myshift: { t: 'Turni im', i: 'clock', p: ['reports.own'], hideIf: ['reports.view'], m: () => import('./views/myshift.js') },
   employees: { t: 'Punonjësit', i: 'users', p: ['employees.manage', 'employees.manage_admins'], m: () => import('./views/employees.js') },
@@ -175,7 +176,7 @@ function askLogout() {
 // ---------- Korniza ----------
 function navHtml() {
   const keys = Object.keys(VIEWS).filter(allowed);
-  const groups = [['businesses'], ['dashboard', 'tables', 'pos'], ['staff', 'reports', 'products', 'inventory', 'requests', 'register', 'myshift'], ['employees', 'audit', 'settings']];
+  const groups = [['businesses'], ['dashboard', 'tables', 'pos'], ['staff', 'reports', 'backfill', 'products', 'inventory', 'requests', 'register', 'myshift'], ['employees', 'audit', 'settings']];
   const narrow = matchMedia('(max-width:900px)').matches;
   const link = k => html`<a href="#/${k}" data-k="${k}">${icon(VIEWS[k].i)}<span>${narrow && VIEWS[k].short ? VIEWS[k].short : VIEWS[k].t}</span>${k === 'requests' && can('requests.manage') ? html`<b class="badge ${state.pending ? '' : 'hide'}" id="reqbadge">${state.pending}</b>` : ''}</a>`.s;
   const ordered = groups.flat().filter(k => keys.includes(k));
@@ -219,17 +220,34 @@ function renderShell() {
   refreshBadge();
   route();
 }
+// Çdo përdorues (edhe pronari) e ndryshon vetë fjalëkalimin e vet.
+function changePasswordModal() {
+  const m = modal({ title: 'Ndrysho fjalëkalimin', body: html`
+    <label class="f">Fjalëkalimi aktual<input name="current" type="password" autocomplete="current-password"></label>
+    <label class="f">Fjalëkalimi i ri (min. 8 shenja)<input name="next" type="password" minlength="8" autocomplete="new-password"></label>
+    <label class="f">Përsërite<input name="again" type="password" minlength="8" autocomplete="new-password"></label>
+    <p class="mut small" style="margin:0">Pas ndryshimit, hyrjet e hapura në pajisje të tjera mbyllen.</p>`,
+  actions: [{ label: 'Anulo' }, { label: 'Ruaj', cls: 'pri', onClick: async () => {
+    const v = n => $(`[name=${n}]`, m.el).value;
+    if (v('next').length < 8) { toast('Fjalëkalimi i ri duhet të ketë të paktën 8 shenja.', 'warn'); return false; }
+    if (v('next') !== v('again')) { toast('Fjalëkalimet e reja nuk përputhen.', 'warn'); return false; }
+    await post('/auth/change-password', { current: v('current'), next: v('next') });
+    toast('Fjalëkalimi u ndryshua.', 'ok');
+  } }] });
+}
 function deviceModal() {
   const m = modal({ title: 'Kjo pajisje', body: html`
     <label class="check"><input type="checkbox" id="dtouch" ${device.touch ? raw('checked') : ''}> Modaliteti me prekje (butona më të mëdhenj, tastierë numrash në ekran)</label>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="dfs">${icon('pos')} Ekran i plotë</button>${isInstalled() ? html`<span class="tag ok">Aplikacion i instaluar</span>` : html`<button class="btn" id="dinst">${icon('download')} Instalo si aplikacion</button>`}</div>
     <label class="check"><input type="checkbox" id="dlockafter" ${device.lockAfter ? raw('checked') : ''}> Terminal i përbashkët: pas çdo porosie të dërguar ose pagese, kthehu te kodi (kamarieri tjetër hyn menjëherë)</label>
     <label class="f">Kyçja automatike pas mosveprimit (për terminal të përbashkët)<select id="dlock">${[[0, 'Jo'], [1, '1 minutë'], [2, '2 minuta'], [5, '5 minuta'], [15, '15 minuta']].map(([v, t]) => html`<option value="${v}" ${device.autolock === v ? raw('selected') : ''}>${t}</option>`)}</select></label>
-    <p class="mut small" style="margin:0">Këto cilësime ruhen vetëm në këtë kompjuter/tablet. Kyçja nuk mbyll turnin dhe tavolinat mbeten siç janë.</p>`,
+    <p class="mut small" style="margin:0">Këto cilësime ruhen vetëm në këtë kompjuter/tablet. Kyçja nuk mbyll turnin dhe tavolinat mbeten siç janë.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px"><span class="grow"><b>${state.me?.full_name || state.me?.username || ''}</b><div class="mut small">Llogaria juaj</div></span><button class="btn" id="dpass">${icon('shield')} Ndrysho fjalëkalimin</button></div>`,
   actions: [{ label: 'Mbyll', cls: 'pri' }] });
   $('#dtouch', m.el).addEventListener('change', e => { device.touch = e.target.checked; });
   $('#dlockafter', m.el).addEventListener('change', e => { device.lockAfter = e.target.checked; });
   $('#dfs', m.el).addEventListener('click', toggleFullscreen);
+  $('#dpass', m.el)?.addEventListener('click', () => { m.close(); changePasswordModal(); });
   $('#dinst', m.el)?.addEventListener('click', installApp);
   $('#dlock', m.el).addEventListener('change', e => { device.autolock = Number(e.target.value); armAutolock(); });
 }

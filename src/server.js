@@ -62,6 +62,7 @@ code{color:#e9e6df}</style></head><body><main>
   // gjithçka tjetër kërkon një lokal aktiv (superadmini zgjedh lokalin te "Lokalet")
   api.use((req, res, next) => (/^\/(businesses|system|roles)(\/|$)/.test(req.path) ? next() : auth.requireBusiness(req, res, next)));
   api.use(require('./routes/orders').router);
+  api.use(require('./routes/backfill').router);
   api.use(require('./routes/catalog').router);
   api.use(require('./routes/inventory').router);
   api.use(require('./routes/register').router);

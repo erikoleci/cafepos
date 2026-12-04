@@ -30,6 +30,7 @@ const PERMISSIONS = [
   ['Inventari', 'suppliers.manage', 'Menaxhon furnitorë dhe blerje'],
   ['Raportet', 'reports.view', 'Shikon raportet financiare'],
   ['Raportet', 'reports.own', 'Shikon turnin dhe shitjet e veta'],
+  ['Raportet', 'sales.backfill', 'Hedh shitjet e kaluara (para fillimit me POS)'],
   ['Stafi', 'employees.manage', 'Menaxhon kamarierët'],
   ['Stafi', 'employees.manage_admins', 'Menaxhon menaxherët dhe administratorët'],
   ['Stafi', 'roles.manage', 'Ndryshon lejet e roleve'],
@@ -42,7 +43,7 @@ const PERMISSIONS = [
 ];
 
 // inventari: vetëm pronari shton, heq dhe lëviz stokun; menaxheri dhe kamarierët vetëm e shikojnë
-const MANAGER_EXCLUDE = new Set(['employees.manage_admins', 'roles.manage', 'system.manage', 'businesses.manage', 'inventory.manage', 'suppliers.manage']);
+const MANAGER_EXCLUDE = new Set(['sales.backfill', 'employees.manage_admins', 'roles.manage', 'system.manage', 'businesses.manage', 'inventory.manage', 'suppliers.manage']);
 const OWNER_EXCLUDE = new Set(['roles.manage', 'system.manage', 'businesses.manage']);
 const WAITER_PERMS = ['tables.view', 'tables.open', 'tables.transfer_own', 'orders.edit_own', 'inventory.view',
   'payments.process', 'products.view', 'requests.create', 'reports.own'];
