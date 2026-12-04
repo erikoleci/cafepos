@@ -73,8 +73,8 @@ code{color:#e9e6df}</style></head><body><main>
   app.use('/api', api);
 
   app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: '1h',
-    // service worker-i dhe faqja kryesore kontrollohen gjithmonë, që përditësimet të arrijnë menjëherë
-    setHeaders: (res, file) => { if (/(sw\.js|index\.html|manifest\.webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }));
+    // kodi (js/css/html) kontrollohet çdo herë me ETag (304 nëse s'ka ndryshuar): përditësimet arrijnë menjëherë në çdo pajisje; fotot ruhen 1 orë
+    setHeaders: (res, file) => { if (/(\.js|\.css|\.html|\.webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }));
   app.get(/^\/(?!api\/).*/, (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, '..', 'public', 'index.html')); });
 
   // eslint-disable-next-line no-unused-vars
