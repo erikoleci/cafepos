@@ -20,6 +20,28 @@ function createApp() {
     res.setHeader('Permissions-Policy', 'fullscreen=(self)');
     next();
   });
+  // POS-i u zhvendos në një server tjetër: kjo kopje nuk pranon më asgjë dhe dërgon te adresa e re.
+  // (Aktivizohet vetëm kur vendoset MOVED_TO; /api/health mbetet që kontrollet automatike të vazhdojnë.)
+  const movedTo = (process.env.MOVED_TO || '').replace(/\/+$/, '');
+  if (/^https:\/\/[^\s"'<>]+$/.test(movedTo)) {
+    app.use((req, res, next) => {
+      if (req.path === '/api/health') return next();
+      res.setHeader('Cache-Control', 'no-store');
+      if (req.path.startsWith('/api/')) return res.status(410).json({ error: `POS-i u zhvendos. Hapeni këtu: ${movedTo}` });
+      if (req.path === '/sw.js') return res.type('application/javascript').send("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.registration.unregister()));");
+      res.type('html').send(`<!DOCTYPE html><html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="4;url=${movedTo}/"><title>POS-i u zhvendos</title>
+<style>html,body{height:100%;margin:0;background:#141517;color:#e9e6df;font:17px/1.5 system-ui,"Segoe UI",sans-serif}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;box-sizing:border-box}
+h1{margin:0;font-size:28px}p{margin:0;color:#a7a49c;max-width:520px}a{padding:16px 30px;border-radius:12px;background:#e9e6df;color:#141517;font-weight:700;text-decoration:none;font-size:18px}
+code{color:#e9e6df}</style></head><body><main>
+<h1>POS-i u zhvendos në adresën e re</h1>
+<p>Kjo adresë nuk përdoret më. Po ju dërgojmë te adresa e re…</p>
+<a href="${movedTo}/">Hape POS-in e ri</a>
+<p>Në adresën e re shtypni <b>Instalo</b> lart djathtas, që ikona në desktop të hapë POS-in e ri. Ikonën e vjetër mund ta fshini.</p>
+<p><code>${movedTo}</code></p></main></body></html>`);
+    });
+  }
   app.use(cookieParser());
 
   const api = express.Router();
