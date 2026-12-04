@@ -10,7 +10,7 @@ on:
         description: "Çfarë të bëjë"
         required: true
         type: choice
-        options: [status, inspect, install, migrate, update, backup]
+        options: [status, inspect, install, migrate, update, backup, uninstall]
 concurrency: server
 jobs:
   run:
@@ -43,4 +43,5 @@ jobs:
             migrate) $SSH "SOURCE_URL='$SOURCE_URL' bash /opt/cafepos/deploy/contabo/migrate-from-supabase.sh </dev/null" ;;
             update)  $SSH 'bash /opt/cafepos/deploy/contabo/update.sh' ;;
             backup)  $SSH '/usr/local/bin/cafepos-backup' ;;
+            uninstall) $SSH 'bash -s' < $D/uninstall.sh ;;
           esac
