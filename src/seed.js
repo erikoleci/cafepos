@@ -19,6 +19,7 @@ const PERMISSIONS = [
   ['Pagesat', 'payments.refund', 'Kthen pagesa (rimbursim)'],
   ['Arka', 'register.view', 'Shikon arkën'],
   ['Arka', 'register.operate', 'Hap dhe mbyll arkën'],
+  ['Arka', 'register.open', 'Hap arkën në mëngjes (cash fillestar)'],
   ['Arka', 'register.cash_moves', 'Regjistron futje/nxjerrje parash'],
   ['Arka', 'expenses.create', 'Regjistron shpenzime'],
   ['Produktet', 'products.view', 'Shikon menunë'],
@@ -45,7 +46,7 @@ const PERMISSIONS = [
 // inventari: vetëm pronari shton, heq dhe lëviz stokun; menaxheri dhe kamarierët vetëm e shikojnë
 const MANAGER_EXCLUDE = new Set(['sales.backfill', 'employees.manage_admins', 'roles.manage', 'system.manage', 'businesses.manage', 'inventory.manage', 'suppliers.manage']);
 const OWNER_EXCLUDE = new Set(['roles.manage', 'system.manage', 'businesses.manage']);
-const WAITER_PERMS = ['tables.view', 'tables.open', 'tables.transfer_own', 'orders.edit_own', 'inventory.view',
+const WAITER_PERMS = ['register.open', 'tables.view', 'tables.open', 'tables.transfer_own', 'orders.edit_own', 'inventory.view',
   'payments.process', 'products.view', 'requests.create', 'reports.own'];
 
 const MENU = [
@@ -59,6 +60,15 @@ const BOTTLED = { 'Birra': 'shishe', 'Heineken': 'shishe', 'Corona': 'shishe', '
   'Freskuese': 'shishe', 'Red Bull': 'kanace', 'Ujë Vitamina': 'shishe', 'Ujë': 'shishe', 'Glina': 'shishe', 'Glina Limon': 'shishe', 'Biter': 'shishe' };
 // Kafja dhe qumështi ndiqen në PAKO me dorë (Hyrje kur blihen, Zbritje kur hapen), jo me gram për filxhan.
 const PACK_ITEMS = [['Kafe', 2], ['Qumësht', 2]];
+// 1 pako kafe = 100 kafe; 1 pako qumësht = 30 makiato ose 20 kapuçino (njësoj si migrimi 011)
+function coffeeRecipe(name) {
+  const n = name.toLowerCase().replace(/ç/g, 'c').replace(/ë/g, 'e');
+  if (/(kapu|cappu)/.test(n)) return [['Kafe', 0.01], ['Qumësht', 0.05]];
+  if (/(makiat|macchiat)/.test(n)) return [['Kafe', 0.01], ['Qumësht', 0.033]];
+  if (/^(kafe|espres|ekspres)/.test(n) && !/(turke|frap|ftohte|freddo|ice|late|latte)/.test(n))
+    return /qumesht/.test(n) ? [['Kafe', 0.01], ['Qumësht', 0.033]] : [['Kafe', 0.01]];
+  return null;
+}
 
 const SETTINGS = {
   business: { name: 'Bar Kafe', address: '', nipt: '', phone: '', logo: null, receipt_footer: 'Faleminderit!' },
@@ -127,19 +137,20 @@ async function seedBusiness(c, bid, { name, city, tablesIn = 12, tablesOut = 12,
     if (!items[iname]) items[iname] = (await c.query('INSERT INTO inventory_items(name,unit,min_qty) VALUES ($1,$2,$3) RETURNING id', [iname, unit, unit === 'kg' || unit === 'l' ? 1 : 12])).rows[0].id;
     return items[iname];
   };
+  for (const [iname, min] of PACK_ITEMS)
+    items[iname] = (await c.query('INSERT INTO inventory_items(name,unit,min_qty) VALUES ($1,$2,$3) RETURNING id', [iname, 'pako', min])).rows[0].id;
   let catSort = 0;
   for (const [catName, prods] of MENU) {
     const cat = (await c.query('INSERT INTO categories(name,sort) VALUES ($1,$2) RETURNING id', [catName, ++catSort])).rows[0].id;
     let s = 0;
     for (const [pname, price] of prods) {
-      const bottled = BOTTLED[pname];
+      const bottled = BOTTLED[pname], coffee = !bottled && coffeeRecipe(pname);
       const pid = (await c.query('INSERT INTO products(category_id,name,price,track_stock,sort) VALUES ($1,$2,$3,$4,$5) RETURNING id',
-        [cat, pname, price, !!bottled, ++s])).rows[0].id;
+        [cat, pname, price, !!(bottled || coffee), ++s])).rows[0].id;
+      if (coffee) for (const [iname, q] of coffee) await c.query('INSERT INTO product_recipes(product_id,item_id,quantity) VALUES ($1,$2,$3)', [pid, items[iname], q]);
       if (bottled) await c.query('INSERT INTO product_recipes(product_id,item_id,quantity) VALUES ($1,$2,1)', [pid, await item(pname, bottled)]);
     }
   }
-  for (const [iname, min] of PACK_ITEMS)
-    if (!items[iname]) items[iname] = (await c.query('INSERT INTO inventory_items(name,unit,min_qty) VALUES ($1,$2,$3) RETURNING id', [iname, 'pako', min])).rows[0].id;
 }
 
-module.exports = { seed, seedBusiness, PERMISSIONS };
+module.exports = { seed, seedBusiness, PERMISSIONS, coffeeRecipe };

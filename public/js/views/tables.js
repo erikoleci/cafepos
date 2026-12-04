@@ -10,14 +10,33 @@ let data = { sectors: [], tables: [] }, filter = 'all', reserveMode = false, roo
 export async function render(el, { arg } = {}) {
   root = el; reserveMode = false;
   await load();
-  const off = onEvent(t => { if ((t === 'tables' || t === 'reconnect') && root?.isConnected) load(); });
+  const off = onEvent(t => { if ((t === 'tables' || t === 'register' || t === 'reconnect') && root?.isConnected) load(); });
   if (arg === 'new') pickFreeTable();
   return () => { off(); root = null; };
 }
 
+let regOpen = true;
 async function load() {
-  data = await get('/tables');
+  const canOpenReg = can('register.open', 'register.operate');
+  const [d, reg] = await Promise.all([get('/tables'), canOpenReg ? get('/register/current').catch(() => ({ open: true })) : { open: true }]);
+  data = d; regOpen = !!reg.open;
   draw();
+}
+// Arka e mbyllur: kamarieri i mëngjesit e hap vetë me cash-in fillestar; pastaj arkëton normalisht
+function openRegisterModal(after) {
+  const m = modal({ title: 'Hap arkën', body: html`<p style="margin:0">Arka është e mbyllur. Numëroni paratë që janë në sirtar (kusuri) dhe shkruani shumën.</p>
+    <label class="f">Cash fillestar<input name="opening" type="number" min="0" step="any" inputmode="decimal" placeholder="p.sh. 3000"></label>
+    <p class="mut small" style="margin:0">Mbyllja e arkës dhe diferenca bëhen nga pronari.</p>`,
+  actions: [{ label: 'Anulo' }, { label: 'Hap arkën', cls: 'pri', onClick: async () => {
+    const v = $('[name=opening]', m.el).value;
+    if (v === '' || Number(v) < 0) { toast('Shkruani cash-in fillestar (0 nëse sirtari është bosh).', 'warn'); return false; }
+    try { await post('/register/open', { opening_cash: Number(v) }); }
+    catch (e) { if (!/tashmë e hapur/.test(e.message)) throw e; }
+    regOpen = true; toast('Arka u hap. Mund të arkëtoni.', 'ok');
+    if (root) draw();
+    if (after) setTimeout(after, 50);
+  } }] });
+  if (device.touch) numpad($('[name=opening]', m.el), { quick: [0, 1000, 2000, 3000, 5000] });
 }
 function draw() {
   if (!root) return;
@@ -28,11 +47,13 @@ function draw() {
     ${can('tables.reserve') && state.reservations ? html`<button class="btn ${reserveMode ? 'pri' : ''}" id="resv">${reserveMode ? 'Mbaro rezervimet' : 'Rezervo'}</button>` : ''}
     ${can('tables.open') ? html`<button class="btn ok" id="newo">${icon('plus')} Porosi e re</button>` : ''}</div>
     <div class="legend" style="margin-bottom:18px">${Object.keys(ST).filter(k => k !== 'reserved' || state.reservations).map(k => html`<span class="tag ${TAG[k]}"><i class="dot"></i>${ST[k]} · ${counts[k]}</span>`)}</div>
+    ${!regOpen ? html`<div class="card" style="margin:-4px 0 16px;border-color:var(--warn,#e0a030);display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b class="grow">Arka është e mbyllur: hapeni para se të merrni pagesa.</b><button class="btn pri lg" id="openreg">${icon('cash')} Hap arkën</button></div>` : ''}
     ${reserveMode ? html`<p class="tag res" style="margin:-6px 0 16px">Prekni një tavolinë të lirë për ta rezervuar ose një të rezervuar për ta liruar.</p>` : ''}
     ${data.sectors.map(s => sectorHtml(s))}`;
   $$('[data-f]', root).forEach(b => b.addEventListener('click', () => { filter = b.dataset.f; draw(); }));
   $('#resv', root)?.addEventListener('click', () => { reserveMode = !reserveMode; draw(); });
   $('#newo', root)?.addEventListener('click', pickFreeTable);
+  $('#openreg', root)?.addEventListener('click', () => openRegisterModal());
   $$('[data-t]', root).forEach(b => b.addEventListener('click', () => onTable(data.tables.find(t => t.id === +b.dataset.t))));
 }
 function sectorHtml(s) {
@@ -263,6 +284,10 @@ async function transferModal() {
 
 // ---------- Pagesa ----------
 async function payModal() {
+  if (can('register.open', 'register.operate')) {
+    const reg = await get('/register/current').catch(() => ({ open: true }));
+    if (!reg.open) return openRegisterModal(payModal);
+  }
   const methods = (await get('/payment-methods')).filter(m => m.active);
   const o = P.order; P.paying = true;
   let method = methods[0]?.id, mode = 'all', parts = 2, sel = {}, key = uuid();

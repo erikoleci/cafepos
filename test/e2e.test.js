@@ -161,7 +161,9 @@ test('10–11. Raporti i xhiros përditësohet, inventari zbret saktë', async (
   assert.equal(s.products.find(p => p.name === 'Heineken').qty, 2);
   const inv = ok(await mgr.get('/api/inventory')).items;
   assert.equal(inv.find(i => i.name === 'Heineken').quantity, 22);
-  assert.equal(inv.find(i => i.name === 'Kafe').quantity, 1, 'pakoja e kafes nuk zbritet vetë nga shitjet');
+  const kafeSold = s.products.find(p => p.name === 'Kafe')?.qty || 0;
+  assert.ok(kafeSold > 0);
+  assert.equal(inv.find(i => i.name === 'Kafe').quantity, +(1 - 0.01 * kafeSold).toFixed(3), '1 kafe = 0.01 pako');
   assert.equal(inv.find(i => i.name === 'Kafe').unit, 'pako');
   assert.ok(!inv.some(i => i.name === 'Kafe kokërr'), 'pa gram kafeje');
   const mv = ok(await mgr.get(`/api/inventory/movements?item_id=${ctx.inv.Heineken}`));

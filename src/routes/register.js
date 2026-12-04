@@ -3,7 +3,7 @@ const express = require('express');
 const { z } = require('zod');
 const { q, tx } = require('../db');
 const { wrap, bad, notFound, conflict, money, audit, emit, settings } = require('../core');
-const { can } = require('./auth');
+const { can, has } = require('./auth');
 const fiscal = require('../fiscal/service');
 
 const router = express.Router();
@@ -39,6 +39,8 @@ async function registerSummary(c, regId) {
 router.get('/register/current', can('register.view', 'register.operate', 'payments.process'), wrap(async (req, res) => {
   const { rows: [r] } = await q(`SELECT id FROM cash_registers WHERE status='open'`);
   if (!r) return res.json({ open: false });
+  // kamarieri sheh vetëm që arka është e hapur, jo shumat e saj
+  if (!has(req, 'register.view') && !has(req, 'register.operate')) return res.json({ open: true });
   const sum = await registerSummary({ query: q }, r.id);
   const { rows: [{ n }] } = await q(`SELECT count(*)::int n FROM orders WHERE status IN ('open','awaiting_payment')`);
   res.json({ open: true, ...sum, open_orders: n });
@@ -52,7 +54,7 @@ router.get('/register/history', can('register.view'), wrap(async (req, res) => {
 }));
 router.get('/register/:id', can('register.view'), wrap(async (req, res) => res.json(await registerSummary({ query: q }, id.parse(req.params.id)))));
 
-router.post('/register/open', can('register.operate'), wrap(async (req, res) => {
+router.post('/register/open', can('register.operate', 'register.open'), wrap(async (req, res) => {
   const b = z.object({ opening_cash: z.number().nonnegative().max(1e8), notes: z.string().max(300).optional() }).parse(req.body);
   let dep = null;
   const out = await tx(async c => {

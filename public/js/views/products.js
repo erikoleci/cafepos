@@ -37,6 +37,18 @@ export async function render(el) {
   function edit(p) {
     let image = p?.image || null, imageChanged = false;
     let recipe = (p?.recipe || []).map(r => ({ item_id: r.item_id, quantity: r.quantity }));
+    const sameItem = () => { const n = ($('[name=name]', m.el)?.value || p?.name || '').trim().toLowerCase(); return n && S.items.find(x => x.active && x.name.trim().toLowerCase() === n); };
+    // kafe/makiato/kapuçino: 1 pako kafe = 100 kafe, 1 pako qumësht = 30 makiato ose 20 kapuçino
+    const coffeeDefault = () => {
+      const n = ($('[name=name]', m.el)?.value || '').trim().toLowerCase().replace(/ç/g, 'c').replace(/ë/g, 'e');
+      const it = nm => S.items.find(x => x.active && x.unit === 'pako' && x.name === nm);
+      let r = null;
+      if (/(kapu|cappu)/.test(n)) r = [['Kafe', 0.01], ['Qumësht', 0.05]];
+      else if (/(makiat|macchiat)/.test(n)) r = [['Kafe', 0.01], ['Qumësht', 0.033]];
+      else if (/^(kafe|espres|ekspres)/.test(n) && !/(turke|frap|ftohte|freddo|ice|late|latte)/.test(n)) r = /qumesht/.test(n) ? [['Kafe', 0.01], ['Qumësht', 0.033]] : [['Kafe', 0.01]];
+      if (!r || r.some(([nm]) => !it(nm))) return null;
+      return r.map(([nm, q]) => ({ item_id: it(nm).id, quantity: q }));
+    };
     const recipeHtml = () => html`${recipe.map((r, i) => html`<div class="row"><select data-ri="${i}" style="flex:2">${S.items.filter(x => x.active).map(x => html`<option value="${x.id}" ${x.id === r.item_id ? raw('selected') : ''}>${x.name} (${x.unit_name})</option>`)}</select>
       <input data-rq="${i}" type="number" step="any" min="0.001" value="${r.quantity}" style="flex:1"><button class="btn sm icon" data-rx="${i}" aria-label="Hiq">${icon('x')}</button></div>`)}
       <div class="row"><button class="btn sm" id="radd">${icon('plus')} Përbërës</button><button class="btn sm" id="rnew">Krijo artikull 1:1 (shishe/kanaçe)</button></div>`;
@@ -57,6 +69,7 @@ export async function render(el) {
       const f = formData(m.el);
       if (!f.name) { toast('Shkruani emrin.', 'warn'); return false; }
       if (!(f.price >= 0)) { toast('Shkruani çmimin.', 'warn'); return false; }
+      if (f.track_stock && !recipe.some(r => r.item_id && r.quantity > 0)) recipe = coffeeDefault() || (sameItem() ? [{ item_id: sameItem().id, quantity: 1 }] : recipe);
       const body = { name: f.name, price: f.price, category_id: +f.category_id, sort: f.sort || 0, active: f.active, available: f.available, track_stock: f.track_stock, ...(imageChanged || !p ? { image: imageChanged ? image : null } : {}), recipe: recipe.filter(r => r.item_id && r.quantity > 0) };
       if (body.track_stock && !body.recipe.length) { toast('Shtoni të paktën një përbërës ose çaktivizoni ndjekjen e stokut.', 'warn'); return false; }
       if (p) await patch(`/products/${p.id}`, body); else await post('/products', body);
@@ -66,7 +79,7 @@ export async function render(el) {
       $$('[data-ri]', m.el).forEach(s => s.addEventListener('change', () => { recipe[+s.dataset.ri].item_id = +s.value; }));
       $$('[data-rq]', m.el).forEach(s => s.addEventListener('input', () => { recipe[+s.dataset.rq].quantity = Number(s.value); }));
       $$('[data-rx]', m.el).forEach(b => b.addEventListener('click', () => { recipe.splice(+b.dataset.rx, 1); redrawR(); }));
-      $('#radd', m.el).addEventListener('click', () => { recipe.push({ item_id: S.items.find(x => x.active)?.id, quantity: 1 }); redrawR(); });
+      $('#radd', m.el).addEventListener('click', () => { recipe.push({ item_id: (!recipe.length && sameItem()?.id) || S.items.find(x => x.active)?.id, quantity: 1 }); redrawR(); });
       $('#rnew', m.el).addEventListener('click', async () => {
         const name = $('[name=name]', m.el).value.trim(); if (!name) return toast('Shkruani fillimisht emrin e produktit.', 'warn');
         const ex = S.items.find(x => x.name.toLowerCase() === name.toLowerCase());
@@ -79,7 +92,13 @@ export async function render(el) {
     };
     const redrawR = () => { $('#rlist', m.el).innerHTML = recipeHtml().s; bindR(); };
     bindR();
-    $('[name=track_stock]', m.el).addEventListener('change', e => $('#rbox', m.el).classList.toggle('hide', !e.target.checked));
+    $('[name=track_stock]', m.el).addEventListener('change', e => {
+      $('#rbox', m.el).classList.toggle('hide', !e.target.checked);
+      if (e.target.checked && !recipe.length) {
+        const d = coffeeDefault() || (sameItem() && [{ item_id: sameItem().id, quantity: 1 }]);
+        if (d) { recipe = d; redrawR(); }
+      }
+    });
     $('#pfile', m.el).addEventListener('change', async e => {
       try { image = await imageToDataUrl(e.target.files[0]); imageChanged = true; $('#pimg', m.el).outerHTML = html`<img id="pimg" src="${image}" alt="">`.s; $('#prm', m.el).classList.remove('hide'); } catch (x) { toast(x.message, 'bad'); }
     });
