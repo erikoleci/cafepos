@@ -165,6 +165,28 @@ router.post('/handovers', can('register.operate'), wrap(async (req, res) => {
   emit('register'); res.status(201).json(out);
 }));
 
+// Mbyll njëherësh të gjitha dorëzimet e pambyllura si "të dorëzuara saktë" (p.sh. paratë u morën jashtë sistemit).
+router.post('/handovers/settle-all', can('register.operate'), wrap(async (req, res) => {
+  const b = z.object({ notes: z.string().trim().min(3, 'Shkruani një shënim.').max(300) }).parse(req.body);
+  const done = await tx(async c => {
+    await c.query('LOCK TABLE payments, refunds IN SHARE MODE');
+    const { rows: [reg] } = await c.query(`SELECT id FROM cash_registers WHERE status='open'`);
+    const { rows } = await c.query(`${PENDING_SQL} ORDER BY name`);
+    const out = [];
+    for (const r of rows.map(shapePending)) {
+      if (!r.payments_count && !r.cash_refunds) continue;
+      await c.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [r.user_id]);
+      await c.query(`INSERT INTO cash_handovers(user_id,register_id,last_payment_id,last_refund_id,period_start,payments_count,cash_sales,cash_refunds,card_total,expected_cash,counted,difference,received_by,notes)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,0,$11,$12)`,
+        [r.user_id, reg ? reg.id : null, r.to_payment_id, r.to_refund_id, r.first_at, r.payments_count, r.cash_sales, r.cash_refunds, r.card_total, r.expected_cash, req.user.id, b.notes]);
+      out.push({ name: r.name, amount: r.expected_cash });
+    }
+    if (out.length) await audit(c, req, 'cash.handover_all', { newValue: { people: out }, reason: b.notes });
+    return out;
+  });
+  emit('register'); res.json({ settled: done });
+}));
+
 // ---------- Shpenzimet ----------
 router.get('/expenses', can('expenses.create', 'reports.view'), wrap(async (req, res) => {
   const f = z.object({ from: z.string().optional(), to: z.string().optional() }).parse(req.query);

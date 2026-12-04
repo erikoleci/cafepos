@@ -55,7 +55,8 @@ test('0. Superadmini krijon menaxherin; menaxheri hap arkën dhe fut stok', asyn
   const inv = ok(await mgr.get('/api/inventory')).items;
   ctx.inv = Object.fromEntries(inv.map(i => [i.name, i.id]));
   ok(await mgr.post(`/api/inventory/${ctx.inv.Heineken}/movements`, { type: 'entry', quantity: 24, unit_cost: 120 }));
-  ok(await mgr.post(`/api/inventory/${ctx.inv['Kafe kokërr']}/movements`, { type: 'entry', quantity: 1, unit_cost: 2000 }));
+  // kafja ndiqet në pako me dorë (jo me gram për filxhan)
+  ok(await mgr.post(`/api/inventory/${ctx.inv.Kafe}/movements`, { type: 'entry', quantity: 1, unit_cost: 2000 }));
   const prods = ok(await mgr.get('/api/products'));
   assert.equal(prods.length, 23, '21 rreshta të menusë (Ujë/Glina/Glina Limon si 3 produkte)');
   ctx.p = Object.fromEntries(prods.map(p => [p.name, p]));
@@ -160,7 +161,9 @@ test('10–11. Raporti i xhiros përditësohet, inventari zbret saktë', async (
   assert.equal(s.products.find(p => p.name === 'Heineken').qty, 2);
   const inv = ok(await mgr.get('/api/inventory')).items;
   assert.equal(inv.find(i => i.name === 'Heineken').quantity, 22);
-  assert.equal(inv.find(i => i.name === 'Kafe kokërr').quantity, 0.993);
+  assert.equal(inv.find(i => i.name === 'Kafe').quantity, 1, 'pakoja e kafes nuk zbritet vetë nga shitjet');
+  assert.equal(inv.find(i => i.name === 'Kafe').unit, 'pako');
+  assert.ok(!inv.some(i => i.name === 'Kafe kokërr'), 'pa gram kafeje');
   const mv = ok(await mgr.get(`/api/inventory/movements?item_id=${ctx.inv.Heineken}`));
   assert.equal(mv[0].type, 'sale'); assert.equal(mv[0].quantity, -2); assert.equal(mv[0].ref_type, 'order');
 });

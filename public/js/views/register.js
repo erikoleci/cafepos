@@ -52,7 +52,8 @@ export async function render(el) {
   };
   const diffTag = d => html`<b class="${d < 0 ? 'neg' : d > 0 ? 'up' : ''}">${money(d)}</b>`;
   const handoverSection = (pend, hh, op) => html`<h2 style="margin:24px 0 4px">Dorëzimi i parave nga kamarierët</h2>
-    <p class="mut" style="margin:0 0 12px">Cash i arkëtuar nga secili pas dorëzimit të fundit. Numëroni paratë që ju jep dhe regjistrojini.</p>
+    <div class="row" style="margin:0 0 12px;gap:10px;flex-wrap:wrap"><p class="mut grow" style="margin:0">Cash i arkëtuar nga secili pas dorëzimit të fundit. Numëroni paratë që ju jep dhe regjistrojini.</p>
+      ${op && pend.some(p => p.payments_count || p.cash_refunds) ? html`<button class="btn" id="ho-all">${icon('check')} Shëno të gjitha si të dorëzuara</button>` : ''}</div>
     ${pend.length ? html`<div class="staffgrid">${pend.map(p => html`<div class="card ho">
         <div class="row"><b>${p.name}</b>${p.on_shift ? html`<span class="tag ok">në turn</span>` : ''}<span class="grow"></span><span class="mut small">${p.role}</span></div>
         <div class="ho-amt">${money(p.expected_cash)}</div>
@@ -64,12 +65,22 @@ export async function render(el) {
       { h: 'Ora', r: h => dateTime(h.created_at) }, { h: 'Kamarieri', k: 'name' }, { h: 'Pagesa', cls: 'num', k: 'payments_count' },
       { h: 'Pritej', cls: 'num', r: h => money(h.expected_cash) }, { h: 'Dorëzoi', cls: 'num', r: h => money(h.counted) },
       { h: 'Diferenca', cls: 'num', r: h => diffTag(h.difference) }, { h: 'Mori', k: 'received_by_name' }, { h: 'Shënim', r: h => h.notes || '' }], hh)}</details>` : ''}`;
-  const bindHo = pend => el.querySelectorAll('[data-ho]').forEach(b => b.addEventListener('click', () => handoverModal(pend.find(p => p.user_id === +b.dataset.ho))));
+  const bindHo = pend => {
+    el.querySelectorAll('[data-ho]').forEach(b => b.addEventListener('click', () => handoverModal(pend.find(p => p.user_id === +b.dataset.ho))));
+    $('#ho-all', el)?.addEventListener('click', async () => {
+      const sum = pend.reduce((a, p) => a + (p.payments_count || p.cash_refunds ? p.expected_cash : 0), 0);
+      const notes = await confirmDialog(html`Të gjitha shumat (${money(sum)}) do të shënohen si <b>të dorëzuara saktë</b> dhe numërimi i çdo kamarieri nis nga zero. Përdoreni kur paratë janë marrë tashmë, p.sh. në mbylljen e djeshme.`, { title: 'Shëno të gjitha si të dorëzuara', label: 'Po, shëno', reason: true, placeholder: 'p.sh. paratë u morën në mbylljen e djeshme' });
+      if (!notes) return;
+      const r = await post('/handovers/settle-all', { notes });
+      toast(r.settled.length ? `U shënuan si të dorëzuara: ${r.settled.map(x => x.name).join(', ')}` : 'S\'kishte asgjë për të shënuar.', 'ok', 6000); draw();
+    });
+  };
   function handoverModal(p) {
     const exp = p.expected_cash;
     const m = modal({ title: `Dorëzimi · ${p.name}`, body: html`<div class="paybig"><span class="mut">Duhet të dorëzojë (cash)</span><b>${money(exp)}</b></div>
       <p class="mut small" style="margin:0">${p.payments_count} pagesa${p.first_at ? ` që nga ${dateTime(p.first_at)}` : ''} · shitje cash ${money(p.cash_sales)}${p.cash_refunds ? ` · kthime cash −${money(p.cash_refunds)}` : ''}${p.card_total ? ` · kartë ${money(p.card_total)} (nuk dorëzohet)` : ''}</p>
-      <label class="f">Sa para dorëzoi realisht<input name="counted" type="number" min="0" step="any" inputmode="decimal"></label>
+      <div class="row" style="gap:8px;align-items:flex-end"><label class="f grow" style="margin:0">Sa para dorëzoi realisht<input name="counted" type="number" min="0" step="any" inputmode="decimal"></label>
+        <button type="button" class="btn" id="hexact">Shuma e saktë</button></div>
       <div class="change" id="hdiff"></div>
       <label class="f">Shënim <span class="mut small">(i detyrueshëm kur ka diferencë)</span><input name="notes" maxlength="300"></label>`,
     actions: [{ label: 'Anulo' }, { label: 'Regjistro dorëzimin', cls: 'pri', onClick: async () => {
@@ -80,6 +91,7 @@ export async function render(el) {
       toast(r.difference ? `U regjistrua. Diferenca: ${money(r.difference)}` : `${p.name} dorëzoi ${money(r.counted)} ✓`, r.difference < 0 ? 'warn' : 'ok', 6000); draw();
     } }] });
     if (device.touch) numpad($('[name=counted]', m.el));
+    $('#hexact', m.el).addEventListener('click', () => { const i = $('[name=counted]', m.el); i.value = exp; i.dispatchEvent(new Event('input')); });
     $('[name=counted]', m.el).addEventListener('input', e => { const d = Number(e.target.value) - exp; $('#hdiff', m.el).innerHTML = e.target.value === '' ? '' : html`Diferenca: <span class="${d < 0 ? 'neg' : d > 0 ? 'up' : ''}">${money(d)}</span>${d < 0 ? ' (mungesë)' : d > 0 ? ' (tepricë)' : ' ✓'}`.s; });
   }
   const histTable = h => html`<div class="card flat">${table([

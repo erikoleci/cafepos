@@ -95,3 +95,17 @@ test('Dy dorëzime njëkohësisht për të njëjtin kamarier: vetëm një kalon'
   const r = await Promise.all([own.post('/api/handovers', { user_id: C.ana, counted: 70 }), own.post('/api/handovers', { user_id: C.ana, counted: 70 })]);
   assert.deepEqual(r.map(x => x.status).sort(), [201, 409]);
 });
+
+test('Shëno të gjitha si të dorëzuara: numërimi nis nga zero për të gjithë', async () => {
+  await sell(ana, 1, 'Kafe', 2, C.cash);
+  await sell(beni, 2, 'Kafe', 1, C.cash);
+  assert.equal((await ana.post('/api/handovers/settle-all', { notes: 'provë' })).status, 403);
+  assert.equal((await own.post('/api/handovers/settle-all', {})).status, 400, 'shënimi kërkohet');
+  const r = ok(await own.post('/api/handovers/settle-all', { notes: 'U morën në mbylljen e djeshme' }));
+  assert.equal(r.settled.length, 2);
+  const pend = ok(await own.get('/api/handovers/pending'));
+  assert.ok(pend.every(p => p.expected_cash === 0 && p.payments_count === 0));
+  assert.equal(ok(await ana.get('/api/reports/me')).handover.expected_cash, 0);
+  assert.ok(ok(await own.get('/api/handovers')).filter(h => h.notes === 'U morën në mbylljen e djeshme').every(h => Number(h.difference) === 0));
+  assert.equal(ok(await own.post('/api/handovers/settle-all', { notes: 'përsëri' })).settled.length, 0);
+});

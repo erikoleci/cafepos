@@ -57,12 +57,8 @@ const MENU = [
 // Produkte në shishe/kanaçe: zbriten 1:1 nga inventari
 const BOTTLED = { 'Birra': 'shishe', 'Heineken': 'shishe', 'Corona': 'shishe', 'Paulaner': 'shishe',
   'Freskuese': 'shishe', 'Red Bull': 'kanace', 'Ujë Vitamina': 'shishe', 'Ujë': 'shishe', 'Glina': 'shishe', 'Glina Limon': 'shishe', 'Biter': 'shishe' };
-// Receta fillestare me përbërës (të ndryshueshme nga menaxheri)
-const RECIPES = {
-  'Kafe': [['Kafe kokërr', 0.007]],
-  'Makiato': [['Kafe kokërr', 0.007], ['Qumësht', 0.03]],
-  'Kapuçino': [['Kafe kokërr', 0.007], ['Qumësht', 0.15]],
-};
+// Kafja dhe qumështi ndiqen në PAKO me dorë (Hyrje kur blihen, Zbritje kur hapen), jo me gram për filxhan.
+const PACK_ITEMS = [['Kafe', 2], ['Qumësht', 2]];
 
 const SETTINGS = {
   business: { name: 'Bar Kafe', address: '', nipt: '', phone: '', logo: null, receipt_footer: 'Faleminderit!' },
@@ -136,14 +132,14 @@ async function seedBusiness(c, bid, { name, city, tablesIn = 12, tablesOut = 12,
     const cat = (await c.query('INSERT INTO categories(name,sort) VALUES ($1,$2) RETURNING id', [catName, ++catSort])).rows[0].id;
     let s = 0;
     for (const [pname, price] of prods) {
-      const bottled = BOTTLED[pname], recipe = RECIPES[pname];
+      const bottled = BOTTLED[pname];
       const pid = (await c.query('INSERT INTO products(category_id,name,price,track_stock,sort) VALUES ($1,$2,$3,$4,$5) RETURNING id',
-        [cat, pname, price, !!(bottled || recipe), ++s])).rows[0].id;
+        [cat, pname, price, !!bottled, ++s])).rows[0].id;
       if (bottled) await c.query('INSERT INTO product_recipes(product_id,item_id,quantity) VALUES ($1,$2,1)', [pid, await item(pname, bottled)]);
-      if (recipe) for (const [iname, qty] of recipe)
-        await c.query('INSERT INTO product_recipes(product_id,item_id,quantity) VALUES ($1,$2,$3)', [pid, await item(iname, iname === 'Qumësht' ? 'l' : 'kg'), qty]);
     }
   }
+  for (const [iname, min] of PACK_ITEMS)
+    if (!items[iname]) items[iname] = (await c.query('INSERT INTO inventory_items(name,unit,min_qty) VALUES ($1,$2,$3) RETURNING id', [iname, 'pako', min])).rows[0].id;
 }
 
 module.exports = { seed, seedBusiness, PERMISSIONS };
