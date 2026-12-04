@@ -6,12 +6,16 @@ cd /opt/cafepos/deploy/contabo
 : "${SOURCE_URL:?Jepni SOURCE_URL}"
 set -a; . ./.env; set +a
 TS=$(date +%Y%m%d-%H%M%S); mkdir -p /opt/backups; chmod 700 /opt/backups; DUMP=/opt/backups/supabase-$TS.sql
-PG17=(docker run --rm -i -e "PGOPTIONS=-c app.bid=*" -e PGSSLMODE=require postgres:17)
+PG17=(docker run --rm -i -e PGSSLMODE=require -v "$PWD/dump-data.sql:/dump-data.sql:ro" postgres:17)
 
 echo "==> 1/5 Kopja nga Supabase (vetëm lexim)"
-# app.bid='*' i lejon përdoruesit të aplikacionit të lexojë të gjitha lokalet (RLS); pa të pg_dump ndalon me gabim
-"${PG17[@]}" pg_dump --enable-row-security --no-owner --no-privileges -n public "$SOURCE_URL" > "$DUMP"
-[ -s "$DUMP" ] && grep -q "CREATE TABLE public.businesses" "$DUMP" || { echo "Kopja doli bosh ose e paplotë. Ndalova pa prekur asgjë."; exit 1; }
+# Struktura (pa të dhëna) me pg_dump; të dhënat me COPY në një lidhje ku app.bid='*'
+# (PGOPTIONS nuk kalon përmes pooler-it të Supabase, prandaj pg_dump --enable-row-security do të jepte tabela bosh)
+"${PG17[@]}" pg_dump --section=pre-data --no-owner --no-privileges -n public "$SOURCE_URL" > "$DUMP.pre"
+"${PG17[@]}" psql -X -At -q -v ON_ERROR_STOP=1 "$SOURCE_URL" -f /dump-data.sql > "$DUMP.data"
+"${PG17[@]}" pg_dump --section=post-data --no-owner --no-privileges -n public "$SOURCE_URL" > "$DUMP.post"
+cat "$DUMP.pre" "$DUMP.data" "$DUMP.post" > "$DUMP" && rm -f "$DUMP.pre" "$DUMP.data" "$DUMP.post"
+[ -s "$DUMP" ] && grep -q "CREATE TABLE public.businesses" "$DUMP" && grep -q "COPY public.orders" "$DUMP" || { echo "Kopja doli e paplotë. Ndalova pa prekur asgjë."; exit 1; }
 echo "Kopja: $(du -h "$DUMP" | cut -f1)"
 
 echo "==> 2/5 Ndal POS-in e serverit gjatë kalimit"
@@ -32,4 +36,4 @@ SRC=$("${PG17[@]}" psql -At "$SOURCE_URL" -c "$COUNT" | tail -1)
 DST=$(docker compose exec -T -e PGPASSWORD="$DB_PASSWORD" db psql -At -h 127.0.0.1 -U pos_app -d pos -c "$COUNT" | tail -1)
 docker compose start app
 echo "Serveri: $DST"
-if [ "$SRC" = "$DST" ]; then echo "OK: të gjitha tabelat kanë të njëjtin numër rreshtash si në Supabase."; else echo "KUJDES: ka ndryshim!"; echo "Supabase: $SRC"; exit 2; fi
+if [ -n "$SRC" ] && [ "$SRC" = "$DST" ]; then echo "OK: të gjitha tabelat kanë të njëjtin numër rreshtash si në Supabase."; else echo "KUJDES: ka ndryshim!"; echo "Supabase: $SRC"; exit 2; fi
