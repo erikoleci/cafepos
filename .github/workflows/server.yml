@@ -10,7 +10,7 @@ on:
         description: "Çfarë të bëjë"
         required: true
         type: choice
-        options: [status, install, migrate, update, backup]
+        options: [status, inspect, install, migrate, update, backup]
 concurrency: server
 jobs:
   run:
@@ -38,6 +38,7 @@ jobs:
           case "${{ inputs.task }}" in
             status)  $SSH 'uptime; df -h / | tail -1; free -m | sed -n 2p; cd /opt/cafepos/deploy/contabo 2>/dev/null && docker compose ps --format "{{.Service}} {{.Status}}"; ls -1t /opt/backups 2>/dev/null | head -3' ;;
             # skripti kopjohet si skedar (jo përmes stdin), që apt/docker të mos e "hanë" gjatë ekzekutimit
+            inspect) $SSH 'echo "== Porta të hapura"; ss -tlnp | tail -n +2 | awk "{print \$4, \$6}"; echo "== Docker"; (docker ps -a --format "{{.Names}} {{.Image}} {{.Status}} {{.Ports}}" 2>/dev/null || echo "pa docker"); echo "== Shërbime"; systemctl list-units --type=service --state=running --no-legend | awk "{print \$1}" | grep -vE "^(systemd|dbus|cron|ssh|rsyslog|polkit|getty|serial-getty|unattended|multipath|udisks|ModemManager|networkd|qemu|snapd|user@|packagekit|fwupd)" ; echo "== Dosje"; ls /opt /srv /var/www /home 2>/dev/null; du -xsh /root /home /opt /var/lib/docker /var/www 2>/dev/null; echo "== Firewall"; ufw status 2>/dev/null | head -3; echo "== OS"; . /etc/os-release; echo $PRETTY_NAME; crontab -l 2>/dev/null | grep -v "^#" | head'
             install) $SSH 'cat > /root/cafepos-install.sh' < $D/install.sh && $SSH "POS_DOMAIN='$POS_DOMAIN' APP_SECRET='$APP_SECRET' bash /root/cafepos-install.sh </dev/null" ;;
             migrate) $SSH "SOURCE_URL='$SOURCE_URL' bash /opt/cafepos/deploy/contabo/migrate-from-supabase.sh </dev/null" ;;
             update)  $SSH 'bash /opt/cafepos/deploy/contabo/update.sh' ;;
