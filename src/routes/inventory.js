@@ -106,8 +106,9 @@ router.get('/inventory/movements', can('inventory.view', 'inventory.manage'), wr
   if (f.from) { p.push(f.from); w.push(`m.created_at >= $${p.length}::date`); }
   if (f.to) { p.push(f.to); w.push(`m.created_at < $${p.length}::date + 1`); }
   p.push(f.limit);
-  const { rows } = await q(`SELECT m.*, i.name item, i.unit, coalesce(e.full_name,u.username) user_name
+  const { rows } = await q(`SELECT m.*, i.name item, i.unit, coalesce(e.full_name,u.username) user_name, o.code order_code, o.table_label
       FROM inventory_movements m JOIN inventory_items i ON i.id=m.item_id JOIN users u ON u.id=m.user_id LEFT JOIN employees e ON e.user_id=u.id
+      LEFT JOIN orders o ON m.ref_type='order' AND o.id=m.ref_id
      ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY m.id DESC LIMIT $${p.length}`, p);
   res.json(rows);
 }));

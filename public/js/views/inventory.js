@@ -99,14 +99,50 @@ function movesTable(mv) {
     { h: 'Shënim', r: m => html`${m.reason || ''}${m.ref_type ? html` <span class="mut small">${m.ref_type === 'order' ? 'porosia' : m.ref_type === 'purchase' ? 'blerja' : 'kërkesa'} #${m.ref_id}</span>` : ''}` },
   ], mv, { empty: 'Asnjë lëvizje.' })}</div>`;
 }
+// Pamja e librit: sipas porosisë (gjithçka e një tavoline bashkë), totali për artikull, ose një nga një
+function movesGrouped(mv, view) {
+  if (view === 'items') {
+    const g = new Map();
+    for (const m of mv) {
+      const k = m.item_id + '|' + m.type;
+      const x = g.get(k) || g.set(k, { item: m.item, unit: m.unit, type: m.type, quantity: 0, n: 0, last: m.created_at }).get(k);
+      x.quantity += Number(m.quantity); x.n++;
+    }
+    const rows = [...g.values()].sort((a, b) => a.item.localeCompare(b.item) || a.type.localeCompare(b.type));
+    return html`<div class="card flat">${table([
+      { h: 'Artikulli', r: x => html`<b>${x.item}</b>` }, { h: 'Lloji', r: x => html`<span class="tag ${x.quantity < 0 ? 'bad' : 'ok'}">${MT[x.type] || x.type}</span>` },
+      { h: 'Gjithsej', cls: 'num', r: x => html`<b class="${x.quantity < 0 ? 'neg' : 'up'}">${x.quantity > 0 ? '+' : ''}${qty(+x.quantity.toFixed(3))}</b> ${x.unit}` },
+      { h: 'Herë', cls: 'num', r: x => x.n },
+    ], rows, { empty: 'Asnjë lëvizje.' })}</div>`;
+  }
+  if (view === 'orders') {
+    const rows = [];
+    for (const m of mv) {
+      const prev = rows[rows.length - 1];
+      if (m.ref_type === 'order' && prev && prev.ref === 'order' && prev.ref_id === m.ref_id) { prev.lines.push(m); continue; }
+      rows.push({ ref: m.ref_type, ref_id: m.ref_id, lines: [m], m });
+    }
+    return html`<div class="card flat">${table([
+      { h: 'Data', r: x => dateTime(x.m.created_at) },
+      { h: 'Fatura', r: x => x.ref === 'order' ? html`<b>${x.m.table_label || ''}</b> <span class="mut small">${x.m.order_code || '#' + x.ref_id}</span>` : html`<span class="tag ${x.m.quantity < 0 ? 'bad' : 'ok'}">${MT[x.m.type] || x.m.type}</span>` },
+      { h: 'Artikujt', r: x => html`<span style="white-space:normal">${x.lines.map(l => `${l.quantity > 0 ? '+' : ''}${qty(l.quantity)} ${l.item}`).join(', ')}</span>` },
+      { h: 'Nga', r: x => x.m.user_name },
+      { h: 'Shënim', r: x => x.ref === 'order' ? '' : (x.m.reason || '') },
+    ], rows, { empty: 'Asnjë lëvizje.' })}</div>`;
+  }
+  return movesTable(mv);
+}
 async function movesTab(tb) {
   const f = D.mf || (D.mf = { type: '', item_id: '', from: '', to: '' });
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
   const mv = await get(`/inventory/movements?limit=500&${qs}`);
-  tb.innerHTML = html`<div class="row" style="margin-bottom:12px">
+  const view = D.mview || (D.mview = 'orders');
+  tb.innerHTML = html`<div class="seg" style="margin-bottom:10px">${[['orders', 'Sipas faturës'], ['items', 'Totali për artikull'], ['all', 'Një nga një']].map(([k, t]) => html`<button data-mv2="${k}" class="${view === k ? 'on' : ''}">${t}</button>`)}</div>
+  <div class="row" style="margin-bottom:12px">
     <select id="ft" style="max-width:200px"><option value="">Të gjitha llojet</option>${Object.entries(MT).map(([k, t]) => html`<option value="${k}" ${f.type === k ? raw('selected') : ''}>${t}</option>`)}</select>
     <select id="fi" style="max-width:220px"><option value="">Të gjithë artikujt</option>${D.inv.items.map(i => html`<option value="${i.id}" ${String(i.id) === String(f.item_id) ? raw('selected') : ''}>${i.name}</option>`)}</select>
-    <input type="date" id="ff" value="${f.from}" style="max-width:170px"><input type="date" id="fto" value="${f.to}" style="max-width:170px"></div>${movesTable(mv)}`;
+    <input type="date" id="ff" value="${f.from}" style="max-width:170px"><input type="date" id="fto" value="${f.to}" style="max-width:170px"></div>${movesGrouped(mv, view)}`;
+  $$('[data-mv2]', tb).forEach(b => b.addEventListener('click', () => { D.mview = b.dataset.mv2; movesTab(tb); }));
   const upd = () => { Object.assign(f, { type: $('#ft', tb).value, item_id: $('#fi', tb).value, from: $('#ff', tb).value, to: $('#fto', tb).value }); movesTab(tb); };
   ['#ft', '#fi', '#ff', '#fto'].forEach(s => $(s, tb).addEventListener('change', upd));
 }

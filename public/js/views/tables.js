@@ -118,6 +118,8 @@ export async function openPos(orderId, preloaded) {
     const [order, products, cats] = await Promise.all([preloaded ? preloaded : get(`/orders/${orderId}`), get('/products'), get('/categories')]);
     Object.assign(P, { order, products, cats: cats.filter(c => c.active && products.some(p => p.category_id === c.id)) });
     P.cat = P.cats[0]?.id;
+    // tavolinë që ka porosi: në telefon hapet te Fatura, që kamarieri të shohë çfarë është porositur
+    if (order.items.some(i => i.status !== 'void')) P.tab = 'bill';
   } catch (e) { toast(e.message, 'bad'); return closePos(); }
   P.off = onEvent(async (t, d) => {
     if (!P) return;
