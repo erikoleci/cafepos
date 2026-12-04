@@ -41,7 +41,13 @@ router.get('/businesses', wrap(async (req, res) => {
 router.get('/businesses/usage', wrap(async (req, res) => {
   const { rows: [r] } = await withAll(() => q(`SELECT pg_database_size(current_database())::bigint AS bytes,
       (SELECT count(*) FROM orders)::int AS orders, (SELECT count(*) FROM audit_logs)::int AS audit_rows`));
-  res.json({ db_mb: Math.round(r.bytes / 1048576 * 10) / 10, limit_mb: Number(process.env.DB_LIMIT_MB || 500), orders: r.orders, audit_rows: r.audit_rows });
+  const out = { db_mb: Math.round(r.bytes / 1048576 * 10) / 10, orders: r.orders, audit_rows: r.audit_rows };
+  if (/supabase\./.test(process.env.DATABASE_URL || '')) out.limit_mb = Number(process.env.DB_LIMIT_MB || 500); // plani falas i Supabase
+  else {
+    // server i vetin: limiti është disku i serverit
+    try { const st = require('fs').statfsSync('/'); out.disk_total_gb = Math.round(st.blocks * st.bsize / 1073741824); out.disk_free_gb = Math.round(st.bavail * st.bsize / 1073741824 * 10) / 10; } catch { /* s'ka info */ }
+  }
+  res.json(out);
 }));
 
 const ownerBody = z.object({

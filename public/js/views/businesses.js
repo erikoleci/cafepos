@@ -13,7 +13,8 @@ export async function render(el) {
         <div class="kpi"><span>Xhiroja këtë muaj</span><b>${money(act.reduce((a, b) => a + b.month, 0))}</b></div>
         <div class="kpi"><span>Tavolina të hapura tani</span><b>${act.reduce((a, b) => a + b.open_orders, 0)}</b></div>
         <div class="kpi"><span>Staf në turn</span><b>${act.reduce((a, b) => a + b.on_shift, 0)}</b></div>
-        ${use ? html`<div class="kpi"><span>Databaza</span><b class="${use.db_mb > use.limit_mb * 0.8 ? 'neg' : ''}">${use.db_mb} MB</b><small>nga ${use.limit_mb} MB falas · ${Math.round((use.db_mb / use.limit_mb) * 100)}%</small></div>` : ''}
+        ${use ? (use.limit_mb ? html`<div class="kpi"><span>Databaza</span><b class="${use.db_mb > use.limit_mb * 0.8 ? 'neg' : ''}">${use.db_mb} MB</b><small>nga ${use.limit_mb} MB falas · ${Math.round((use.db_mb / use.limit_mb) * 100)}%</small></div>`
+          : html`<div class="kpi"><span>Databaza</span><b>${use.db_mb} MB</b><small>${use.disk_total_gb ? `në serverin tuaj · disku: ${use.disk_free_gb} GB të lira nga ${use.disk_total_gb} GB` : 'në serverin tuaj'}</small></div>`) : ''}
       </div>
       <div class="card flat">${table([
         { h: 'Lokali', r: b => html`<b>${b.name}</b>${b.active ? '' : html` <span class="tag bad">Pezulluar</span>`}<div class="mut small">${b.city || ''} · /?lokal=${b.slug}</div>` },
