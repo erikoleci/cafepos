@@ -11,3 +11,7 @@ du -xsh /root /home /opt /srv /var/lib/docker /var/www /var/lib/postgresql /var/
 echo "== Procese më të mëdha (RAM)"; ps -eo rss,comm --sort=-rss | head -8
 echo "== Firewall"; ufw status 2>/dev/null | head -5
 echo "== Cron"; crontab -l 2>/dev/null | grep -v '^#'; ls /etc/cron.d 2>/dev/null
+echo "== Nginx: faqet aktive"
+for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do [ -e "$f" ] || continue; echo "--- $f"; grep -E '^\s*(listen|server_name|proxy_pass|root|ssl_certificate )' "$f" | sed 's/^\s*//'; done
+echo "== Certifikata"; ls /etc/letsencrypt/live 2>/dev/null
+echo "== Cloudflare tunnel"; docker inspect sim365-tunnel-1 --format '{{range .Config.Cmd}}{{.}} {{end}}' 2>/dev/null | sed -E 's/(--token|token) [^ ]+/\1 ***/'
