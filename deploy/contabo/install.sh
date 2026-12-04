@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
-# Instalimi i POS-it në një server që ka TASHMË aplikacione të tjera (365sim).
-# Nuk bën përditësim sistemi, nuk prek firewall-in, Docker-in ose faqet e tjera të nginx.
+# Instalimi i POS-it. Në server bosh instalon Docker, nginx, certbot dhe firewall-in.
+# Nëse gjen aplikacione të tjera ndalon (FORCE_SHARED=1 për ta lejuar); faqet e tjera të nginx nuk preken kurrë.
 #   POS_DOMAIN=pos.domeni.com APP_SECRET=... bash install.sh
 set -euo pipefail
 DIR=/opt/cafepos
 [ "$(id -u)" = 0 ] || { echo "Ekzekutojeni si root"; exit 1; }
 : "${POS_DOMAIN:?Jepni POS_DOMAIN}" "${APP_SECRET:?Jepni APP_SECRET}"
-command -v docker >/dev/null || { echo "Docker mungon: ndalova (s'e instaloj vetë në këtë server)."; exit 1; }
-command -v nginx >/dev/null || { echo "Nginx mungon: ndalova."; exit 1; }
-command -v git >/dev/null || apt-get install -y -qq git
+# Mbrojtje: nëse serveri ka aplikacione të tjera, ndalo (që të mos instalohet gabimisht në serverin e duhur për diçka tjetër).
+OTHERS=$( (docker ps -a --format '{{.Names}}' 2>/dev/null | grep -v '^cafepos-' ; ls /etc/nginx/sites-enabled 2>/dev/null | grep -vE '^(default|cafepos)$') || true)
+if [ -n "$OTHERS" ] && [ "${FORCE_SHARED:-0}" != 1 ]; then
+  echo "NDALOVA: ky server ka aplikacione të tjera:"; echo "$OTHERS"; echo "Asgjë nuk u ndryshua."; exit 3
+fi
+
+echo "==> 0/5 Paketat (vetëm nëse mungojnë)"
+export DEBIAN_FRONTEND=noninteractive
+command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh
+need=""; for p in git nginx certbot; do command -v $p >/dev/null || need="$need $p"; done
+[ -n "$need" ] && { apt-get update -qq; apt-get install -y -qq git nginx certbot python3-certbot-nginx unattended-upgrades; }
+if command -v ufw >/dev/null && ! ufw status | grep -q "Status: active"; then
+  ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null; echo "Firewall: vetëm SSH, HTTP, HTTPS."
+fi
 
 echo "==> 1/5 Kodi"
 if [ -d "$DIR/.git" ]; then git -C "$DIR" pull -q; else git clone -q https://github.com/erikoleci/cafepos.git "$DIR"; fi
