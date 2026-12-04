@@ -1,6 +1,6 @@
 # Kalimi në Contabo
 
-Gjithçka në një server: databaza, POS-i dhe HTTPS-i falas (Caddy + Let's Encrypt).
+POS-i punon pranë 365sim në të njëjtin server: Docker i veçantë (databaza + aplikacioni në 127.0.0.1:3002) dhe një skedar i ri në nginx me HTTPS nga certbot. 365sim nuk preket.
 Render dhe Supabase **nuk fiken** derisa serveri i ri të jetë provuar.
 
 ## Çfarë duhet

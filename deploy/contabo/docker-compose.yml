@@ -1,8 +1,10 @@
-# Serveri Contabo: databaza + POS + HTTPS automatik (Caddy + Let's Encrypt).
-# Databaza nuk hapet në internet: e sheh vetëm POS-i brenda rrjetit të Docker-it.
+# POS në server të përbashkët (pranë 365sim): databaza + aplikacioni.
+# Asgjë nuk hapet në internet direkt: aplikacioni dëgjon vetëm në 127.0.0.1:3002,
+# dhe nginx-i i serverit e shërben me HTTPS. Databaza s'ka asnjë portë jashtë Docker-it.
+name: cafepos
 services:
   db:
-    image: postgres:16
+    image: postgres:17
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -16,6 +18,7 @@ services:
       interval: 5s
       retries: 30
     shm_size: 128mb
+    mem_limit: 768m
 
   app:
     build: ../..
@@ -28,28 +31,14 @@ services:
       DB_SSL: "0"
       DB_POOL_MAX: "10"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?mungon ADMIN_PASSWORD}
-      # duhet i NJËJTI si në Render: me të enkriptohen certifikatat fiskale
+      # duhet i NJËJTI si në Render: enkripton certifikatat fiskale dhe kodet 4-shifrore
       APP_SECRET: ${APP_SECRET:?mungon APP_SECRET}
       PORT: 3000
       COOKIE_SECURE: "1"
       TRUST_PROXY: "1"
-
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    depends_on: [app]
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      POS_DOMAIN: ${POS_DOMAIN:?mungon POS_DOMAIN}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
+      - "127.0.0.1:3002:3000"
+    mem_limit: 512m
 
 volumes:
   pos-db:
-  caddy-data:
-  caddy-config:
