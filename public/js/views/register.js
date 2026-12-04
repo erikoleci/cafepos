@@ -9,8 +9,12 @@ export async function render(el) {
       canHo ? get('/handovers/pending') : [], canHo ? get('/handovers?limit=30') : []]);
     if (!el.isConnected) return;
     const op = can('register.operate');
+    const last = hist.find(h => h.status === 'closed');
+    const warn = last && Number(last.difference) !== 0 && Date.now() - new Date(last.closed_at) < 2 * 864e5
+      ? html`<div class="card" style="margin:0 0 16px;border-color:var(--warn,#e0a030)"><b>Kujdes: arka #${last.id} u mbyll me diferencë ${diffTag(Number(last.difference))}</b>
+          <div class="mut small">Mbylli: ${last.closed_by_name} · ${dateTime(last.closed_at)} · numëroi ${money(last.counted_cash)} nga ${money(last.expected_cash)} që pritej${last.notes ? ` · Arsyeja: ${last.notes}` : ''}</div></div>` : '';
     if (!cur.open) {
-      el.innerHTML = html`<div class="vhead"><h1>Arka</h1></div>
+      el.innerHTML = html`<div class="vhead"><h1>Arka</h1></div>${warn}
         <div class="card" style="max-width:520px">${op ? html`<h3>Hap arkën për turnin</h3><p class="mut">Numëroni paratë në arkë dhe shkruani shumën fillestare.</p>
           <form id="of" class="col"><label class="f">Cash fillestar<input name="opening_cash" type="number" min="0" step="any" inputmode="decimal" required></label>
           <label class="f">Shënim (opsional)<input name="notes" maxlength="300"></label><button class="btn ok lg">Hap arkën</button></form>` : html`<div class="empty">Arka është e mbyllur. Menaxheri duhet ta hapë para se të arkëtohen pagesat.</div>`}</div>
@@ -28,7 +32,7 @@ export async function render(el) {
       ${can('register.cash_moves') ? html`<button class="btn" id="mdep">Futje parash</button><button class="btn" id="mwd">Nxjerrje parash</button>` : ''}
       ${can('expenses.create') ? html`<button class="btn" id="mexp">${icon('receipt')} Shpenzim</button>` : ''}
       ${op ? html`<button class="btn pri" id="mclose">Mbyll arkën</button>` : ''}</div>
-      <p class="mut" style="margin-top:-8px">Hapur nga ${r.opened_by_name} në ${dateTime(r.opened_at)}${cur.open_orders ? html` · <span class="tag warn">${cur.open_orders} tavolina të hapura</span>` : ''}</p>
+      ${warn}<p class="mut" style="margin-top:-8px">Hapur nga ${r.opened_by_name} në ${dateTime(r.opened_at)}${cur.open_orders ? html` · <span class="tag warn">${cur.open_orders} tavolina të hapura</span>` : ''}</p>
       <div class="kpis">
         <div class="kpi hero"><span>Cash i pritshëm në arkë</span><b>${money(t.expected_cash)}</b><small>fillestar + shitje cash − dalje</small></div>
         <div class="kpi"><span>Shitje neto</span><b>${money(t.net_sales)}</b></div>
@@ -99,7 +103,7 @@ export async function render(el) {
     { h: 'Mbyllur', r: r => r.closed_at ? html`${dateTime(r.closed_at)}<div class="mut small">${r.closed_by_name}</div>` : html`<span class="tag ok">E hapur</span>` },
     { h: 'Fillestar', cls: 'num', r: r => money(r.opening_cash) }, { h: 'Pritej', cls: 'num', r: r => r.expected_cash != null ? money(r.expected_cash) : '—' },
     { h: 'Numëruar', cls: 'num', r: r => r.counted_cash != null ? money(r.counted_cash) : '—' },
-    { h: 'Diferenca', cls: 'num', r: r => r.difference != null ? html`<b class="${r.difference < 0 ? 'neg' : r.difference > 0 ? 'up' : ''}">${money(r.difference)}</b>` : '—' },
+    { h: 'Diferenca', cls: 'num', r: r => r.difference != null ? html`<b class="${r.difference < 0 ? 'neg' : r.difference > 0 ? 'up' : ''}">${money(r.difference)}</b>${r.difference && r.notes ? html`<div class="mut small" style="white-space:normal">${r.notes}</div>` : ''}` : '—' },
     { h: '', cls: 'act', r: r => html`<button class="btn sm" data-rep="${r.id}">Raporti</button>` }], h)}</div>`;
   const bindHist = () => el.querySelectorAll('[data-rep]').forEach(b => b.addEventListener('click', async () => {
     const s = await get(`/register/${b.dataset.rep}`), t = s.totals, g = s.register;

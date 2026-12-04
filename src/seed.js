@@ -20,6 +20,7 @@ const PERMISSIONS = [
   ['Arka', 'register.view', 'Shikon arkën'],
   ['Arka', 'register.operate', 'Hap dhe mbyll arkën'],
   ['Arka', 'register.open', 'Hap arkën në mëngjes (cash fillestar)'],
+  ['Arka', 'register.close', 'Mbyll arkën në darkë (kamarieri i fundit)'],
   ['Arka', 'register.cash_moves', 'Regjistron futje/nxjerrje parash'],
   ['Arka', 'expenses.create', 'Regjistron shpenzime'],
   ['Produktet', 'products.view', 'Shikon menunë'],
@@ -46,7 +47,7 @@ const PERMISSIONS = [
 // inventari: vetëm pronari shton, heq dhe lëviz stokun; menaxheri dhe kamarierët vetëm e shikojnë
 const MANAGER_EXCLUDE = new Set(['sales.backfill', 'employees.manage_admins', 'roles.manage', 'system.manage', 'businesses.manage', 'inventory.manage', 'suppliers.manage']);
 const OWNER_EXCLUDE = new Set(['roles.manage', 'system.manage', 'businesses.manage']);
-const WAITER_PERMS = ['register.open', 'tables.view', 'tables.open', 'tables.transfer_own', 'orders.edit_own', 'inventory.view',
+const WAITER_PERMS = ['register.open', 'register.close', 'tables.view', 'tables.open', 'tables.transfer_own', 'orders.edit_own', 'inventory.view',
   'payments.process', 'products.view', 'requests.create', 'reports.own'];
 
 const MENU = [

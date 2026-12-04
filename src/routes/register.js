@@ -69,18 +69,24 @@ router.post('/register/open', can('register.operate', 'register.open'), wrap(asy
   emit('register'); res.status(201).json(out);
 }));
 
-router.post('/register/close', can('register.operate'), wrap(async (req, res) => {
-  const b = z.object({ counted_cash: z.number().nonnegative().max(1e8), notes: z.string().max(300).optional(), force: z.boolean().default(false) }).parse(req.body);
+router.post('/register/close', can('register.operate', 'register.close'), wrap(async (req, res) => {
+  const b = z.object({ counted_cash: z.number().nonnegative().max(1e8), notes: z.string().trim().max(300).optional(), force: z.boolean().default(false) }).parse(req.body);
+  // kamarieri (pa register.operate) e mbyll "verbërisht": s'e sheh shumën e pritshme, s'mund ta detyrojë me tavolina të hapura
+  const staff = !has(req, 'register.operate');
   const out = await tx(async c => {
     const { rows: [r] } = await c.query(`SELECT * FROM cash_registers WHERE status='open' FOR UPDATE`);
     if (!r) throw conflict('Nuk ka arkë të hapur.');
     const { rows: [{ n }] } = await c.query(`SELECT count(*)::int n FROM orders WHERE status IN ('open','awaiting_payment')`);
+    if (n > 0 && staff) throw conflict(`Ka ${n} tavolina të hapura pa paguar. Arka mbyllet kur të paguhen ose të anulohen të gjitha.`, { open_orders: n });
     if (n > 0 && !b.force) throw conflict(`Ka ${n} tavolina të hapura pa paguar. Konfirmoni për ta mbyllur gjithsesi.`, { open_orders: n });
     const sum = await registerSummary(c, r.id);
     const expected = sum.totals.expected_cash, counted = money(b.counted_cash), diff = money(counted - expected);
+    if (staff && diff !== 0 && (!b.notes || b.notes.length < 3))
+      throw conflict('Shuma nuk përputhet me atë që pritej. Rinumëroni paratë; nëse shuma është e saktë, shkruani arsyen.', { need_reason: true });
     await c.query(`UPDATE cash_registers SET status='closed', closed_by=$1, closed_at=now(), expected_cash=$2, counted_cash=$3, difference=$4, notes=COALESCE($5,notes) WHERE id=$6`,
       [req.user.id, expected, counted, diff, b.notes || null, r.id]);
     await audit(c, req, 'register.close', { entity: 'cash_register', entityId: r.id, newValue: { expected, counted, difference: diff, open_orders: n }, reason: b.notes });
+    if (staff) return { register: { id: r.id, status: 'closed', matched: diff === 0 } };
     return registerSummary(c, r.id);
   });
   emit('register'); res.json(out);

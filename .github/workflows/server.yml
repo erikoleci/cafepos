@@ -10,7 +10,7 @@ on:
         description: "Çfarë të bëjë"
         required: true
         type: choice
-        options: [status, inspect, install, migrate, update, backup, uninstall, kudalim-install, kudalim-update]
+        options: [status, inspect, coffee-check, install, migrate, update, backup, uninstall, kudalim-install, kudalim-update]
 concurrency: server
 jobs:
   run:
@@ -41,6 +41,7 @@ jobs:
             status)  $SSH 'uptime; df -h / | tail -1; free -m | sed -n 2p; cd /opt/cafepos/deploy/contabo 2>/dev/null && docker compose ps --format "{{.Service}} {{.Status}}"; ls -1t /opt/backups 2>/dev/null | head -4; cd /opt/kudalim/deploy 2>/dev/null && docker compose ps --format "kudalim {{.Service}} {{.Status}}"' ;;
             # skripti kopjohet si skedar (jo përmes stdin), që apt/docker të mos e "hanë" gjatë ekzekutimit
             inspect) $SSH 'bash -s' < $D/inspect.sh ;;
+            coffee-check) $SSH 'bash -s' < $D/coffee-check.sh ;;
             install) $SSH 'cat > /root/cafepos-install.sh' < $D/install.sh && $SSH "POS_DOMAIN='$POS_DOMAIN' APP_SECRET='$APP_SECRET' bash /root/cafepos-install.sh </dev/null" ;;
             migrate) $SSH 'git -C /opt/cafepos pull -q' && $SSH "SOURCE_URL='$SOURCE_URL' bash /opt/cafepos/deploy/contabo/migrate-from-supabase.sh </dev/null" ;;
             update)  $SSH 'bash /opt/cafepos/deploy/contabo/update.sh' ;;

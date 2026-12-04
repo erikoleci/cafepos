@@ -1,5 +1,5 @@
 'use strict';
-// Kamarieri i mëngjesit e hap vetë arkën; mbyllja mbetet te pronari.
+// Kamarieri i mëngjesit e hap vetë arkën; kamarieri i fundit e mbyll; pronari sheh diferencën.
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://pos:pos@localhost:5432/pos_test';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -33,7 +33,7 @@ test.before(async () => {
 test.after(async () => { server.close(); await pool.end(); });
 
 
-test('Kamarieri hap arkën me cash fillestar, arkëton; mbyllja vetëm pronari', async () => {
+test('Kamarieri hap arkën në mëngjes dhe e mbyll në darkë (verbërisht, me arsye për diferencën)', async () => {
   await sa.login('admin', 'admin1234', 'Admin-Sigurt-1');
   ok(await sa.post('/api/businesses', { name: 'Bar Kafe', owner: { username: 'pronari', password: 'Pronar-1x', full_name: 'Pronari' } }), 201);
   await own.login('pronari', 'Pronar-1x', 'Pronar-2x');
@@ -54,10 +54,32 @@ test('Kamarieri hap arkën me cash fillestar, arkëton; mbyllja vetëm pronari',
   assert.equal((await ana.post('/api/register/open', { opening_cash: 1 })).status, 409, 'një arkë e hapur');
   ok(await ana.post(`/api/orders/${o.id}/pay`, { method_id: cash.id, idempotency_key: key() }));
 
-  assert.equal((await ana.post('/api/register/close', { counted_cash: 3140 })).status, 403, 'kamarieri nuk mbyll');
-  const cur = ok(await own.get('/api/register/current'));
-  assert.equal(cur.open, true); assert.equal(Number(cur.expected_cash ?? cur.summary?.expected_cash ?? 3140), 3140);
-  ok(await own.post('/api/register/close', { counted_cash: 3140 }));
+  // tavolinë e hapur → kamarieri s'e mbyll dot (as me force)
+  const o2 = ok(await ana.post('/api/orders', { table_id: ok(await ana.get('/api/tables')).tables[1].id }), 201);
+  ok(await ana.post(`/api/orders/${o2.id}/items`, { product_id: p.Kafe.id, quantity: 1 }));
+  assert.equal((await ana.post('/api/register/close', { counted_cash: 3140, force: true })).status, 409, 'me tavolina të hapura nuk mbyllet');
+  ok(await ana.post(`/api/orders/${o2.id}/pay`, { method_id: cash.id, idempotency_key: key() }));  // pritet 3210
+
+  // diferencë pa arsye → kërkohet arsyeja, pa e treguar shumën e pritshme
+  const r1 = await ana.post('/api/register/close', { counted_cash: 3150 });
+  assert.equal(r1.status, 409); assert.equal(r1.data.need_reason, true);
+  assert.ok(!JSON.stringify(r1.data).includes('3210'), 'kamarieri s’e sheh shumën e pritshme');
+  const r2 = ok(await ana.post('/api/register/close', { counted_cash: 3150, notes: 'kusur gabim' }));
+  assert.deepEqual(r2.register.matched, false); assert.equal(r2.register.expected_cash, undefined);
+  assert.equal((await ana.get('/api/register/history')).status, 403, 'kamarieri s’e sheh historikun');
+
+  // pronari e sheh: kush, sa, diferenca, arsyeja
+  const h = ok(await own.get('/api/register/history'))[0];
+  assert.equal(h.status, 'closed'); assert.equal(h.closed_by_name, 'Ana');
+  assert.equal(Number(h.expected_cash), 3210); assert.equal(Number(h.counted_cash), 3150); assert.equal(Number(h.difference), -60);
+  assert.equal(h.notes, 'kusur gabim');
+  assert.equal((await ana.post('/api/register/close', { counted_cash: 1 })).status, 409, 's’ka arkë të hapur');
+
+  // ditën tjetër: hap kamarieri, mbyll pronari si më parë (me shumë të saktë kamarieri s'ka nevojë për arsye)
+  ok(await ana.post('/api/register/open', { opening_cash: 2000 }), 201);
+  assert.equal(ok(await ana.post('/api/register/close', { counted_cash: 2000 })).register.matched, true);
+  ok(await ana.post('/api/register/open', { opening_cash: 2000 }), 201);
+  ok(await own.post('/api/register/close', { counted_cash: 2000 }));
   const audit = ok(await own.get('/api/audit?action=register.open'));
   assert.ok((audit.rows || audit).some(a => a.action === 'register.open'));
 });
