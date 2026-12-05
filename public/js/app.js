@@ -245,7 +245,7 @@ function deviceModal() {
     <label class="check"><input type="checkbox" id="dtouch" ${device.touch ? raw('checked') : ''}> Modaliteti me prekje (butona më të mëdhenj, tastierë numrash në ekran)</label>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="dfs">${icon('pos')} Ekran i plotë</button>${isInstalled() ? html`<span class="tag ok">Aplikacion i instaluar</span>` : html`<button class="btn" id="dinst">${icon('download')} Instalo si aplikacion</button>`}</div>
     <label class="check"><input type="checkbox" id="dlockafter" ${device.lockAfter ? raw('checked') : ''}> Terminal i përbashkët: pas çdo porosie të dërguar ose pagese, kthehu te kodi (kamarieri tjetër hyn menjëherë)</label>
-    <label class="f">Kyçja automatike pas mosveprimit (për terminal të përbashkët)<select id="dlock">${[[0, 'Jo'], [1, '1 minutë'], [2, '2 minuta'], [5, '5 minuta'], [15, '15 minuta']].map(([v, t]) => html`<option value="${v}" ${device.autolock === v ? raw('selected') : ''}>${t}</option>`)}</select></label>
+    <label class="f">Kyçja automatike pas mosveprimit (për terminal të përbashkët)<select id="dlock">${[[0, 'Jo'], [1, '1 minutë'], [2, '2 minuta'], [5, '5 minuta'], [15, '15 minuta'], [30, '30 minuta'], [60, '1 orë'], [120, '2 orë']].map(([v, t]) => html`<option value="${v}" ${device.autolock === v ? raw('selected') : ''}>${t}</option>`)}</select></label>
     <p class="mut small" style="margin:0">Këto cilësime ruhen vetëm në këtë kompjuter/tablet. Kyçja nuk mbyll turnin dhe tavolinat mbeten siç janë.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px"><span class="grow"><b>${state.me?.full_name || state.me?.username || ''}</b><div class="mut small">Llogaria juaj</div></span><button class="btn" id="dpass">${icon('shield')} Ndrysho fjalëkalimin</button></div>`,
   actions: [{ label: 'Mbyll', cls: 'pri' }] });
@@ -259,7 +259,7 @@ function deviceModal() {
 let lockTimer = null;
 function armAutolock() {
   clearTimeout(lockTimer);
-  const min = device.autolock; if (!min || !state.me) return;
+  const min = device.autolock; if (!min || !state.me || state.me.login_method !== 'pin') return; // vetëm hyrjet me kod (terminali i banakut), jo telefoni i pronarit
   lockTimer = setTimeout(() => { if (state.me) { toast('U kyç për mosveprim.', 'info'); logoutNow(false); } }, min * 60000);
 }
 ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { if (state.me && device.autolock) armAutolock(); }, { passive: true }));
