@@ -40,7 +40,7 @@ export async function render(el) {
       <div class="grid2"><label class="f">Roli<select name="role_id" ${self ? raw('disabled') : ''}>${(self ? [{ id: e.role_id, name: e.role_name }] : roles).map(r => html`<option value="${r.id}" ${r.id === e?.role_id ? raw('selected') : ''}>${r.name}</option>`)}</select></label>
         <label class="f">Pozicioni<input name="position" value="${e?.position || ''}" maxlength="40" placeholder="p.sh. Kamarier, Banakier"></label></div>
       <div class="grid2"><label class="f">Kodi i operatorit (Tatimet)<input name="operator_code" value="${e?.operator_code || ''}" placeholder="p.sh. yv791xd353" autocapitalize="none"></label>
-        <label class="f">Kodi i hyrjes (4 shifra, unik në lokal)${e?.has_pin ? ' · ka kod' : ''}<input name="pin" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="${e?.has_pin ? 'bosh = mbaje kodin' : 'p.sh. 4827'}" autocomplete="off"></label></div>
+        <label class="f">Kodi i hyrjes (sa shifra të doni, unik në lokal)${e?.has_pin ? ' · ka kod' : ''}<input name="pin" inputmode="numeric" maxlength="8" pattern="\d{1,8}" placeholder="${e?.has_pin ? 'bosh = mbaje kodin' : 'p.sh. 4827'}" autocomplete="off"></label></div>
       ${e?.has_pin ? html`<label class="check"><input type="checkbox" name="pin_remove"> Hiq kodin e hyrjes</label>` : ''}
       <div class="grid2"><label class="f">Telefoni<input name="phone" value="${e?.phone || ''}" maxlength="40"></label><label class="f">Data e punësimit<input name="hire_date" type="date" value="${e?.hire_date ? String(e.hire_date).slice(0, 10) : ''}"></label></div>
       <label class="f">Shënime<textarea name="notes" maxlength="300">${e?.notes || ''}</textarea></label>
@@ -55,7 +55,7 @@ export async function render(el) {
       if (!self) body.role_id = +f.role_id;
       if (e) { if (!self) body.active = f.active; await patch(`/employees/${e.id}`, body); }
       else {
-        if (!f.pin && !f.password) { toast('Vendosni kodin e hyrjes (4 shifra) ose një fjalëkalim.', 'warn'); return false; }
+        if (!f.pin && !f.password) { toast('Vendosni kodin e hyrjes ose një fjalëkalim.', 'warn'); return false; }
         await post('/employees', { ...body, username: f.username.toLowerCase(), ...(f.password ? { password: f.password } : {}) });
       }
       toast(e ? 'U ruajt.' : f.pin ? `U krijua. ${f.full_name} hyn me kodin ${f.pin}.` : `Llogaria u krijua. Hyrja: ${f.username.toLowerCase()}`, 'ok', 7000); draw();

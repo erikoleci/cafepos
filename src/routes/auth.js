@@ -113,12 +113,14 @@ router.get('/pin-users', wrap(async (req, res) => {
     if (s.pin_login === false) return res.json({ enabled: false, users: [], business });
     const { rows } = await q(`SELECT u.id, coalesce(e.full_name,u.username) name, r.name role FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN employees e ON e.user_id=u.id
         WHERE u.business_id=$1 AND u.active AND u.pin_lookup IS NOT NULL AND r.rank < 100 ORDER BY r.rank, name`, [b.id]);
-    res.json({ enabled: true, users: rows, business });
+    // gjatësia më e madhe e kodeve: ekrani hyn vetë kur arrihet; kodet më të shkurtra hyjnë me butonin "Hyr"
+    const { rows: [mx] } = await q(`SELECT max(coalesce(pin_len,4))::int n FROM users WHERE business_id=$1 AND active AND pin_lookup IS NOT NULL`, [b.id]);
+    res.json({ enabled: true, users: rows, business, pin_max: mx?.n || 4 });
   });
 }));
 router.post('/pin-login', wrap(async (req, res) => {
   rateLimit(req.ip);
-  const { user_id, pin, lokal } = z.object({ user_id: z.number().int().positive(), pin: z.string().regex(/^\d{4,6}$/, 'PIN-i ka 4–6 shifra.'), lokal: z.string() }).parse(req.body);
+  const { user_id, pin, lokal } = z.object({ user_id: z.number().int().positive(), pin: z.string().regex(PIN_RE, 'PIN i gabuar.'), lokal: z.string() }).parse(req.body);
   const b = await businessBySlug(lokal);
   if (!b) throw new HttpError(404, 'Lokali nuk u gjet.');
   const pinOn = await withBusiness(b.id, async () => (await settings()).pin_login !== false);
@@ -134,7 +136,7 @@ router.post('/pin-login', wrap(async (req, res) => {
 const pinFails = new Map(); // ip|lokal -> [koha e gabimeve]
 router.post('/pin-code', wrap(async (req, res) => {
   rateLimit(req.ip);
-  const { pin, lokal } = z.object({ pin: z.string().regex(PIN_RE, 'Kodi ka 4 shifra.'), lokal: z.string() }).parse(req.body);
+  const { pin, lokal } = z.object({ pin: z.string().regex(PIN_RE, 'Kod i gabuar.'), lokal: z.string() }).parse(req.body);
   const b = await businessBySlug(lokal);
   if (!b) throw new HttpError(404, 'Lokali nuk u gjet.');
   const fk = `${req.ip}|${b.id}`, now = Date.now(), fails = (pinFails.get(fk) || []).filter(t => now - t < 60000);

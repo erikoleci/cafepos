@@ -360,13 +360,16 @@ function afterPay(o) {
   if (state.receipt?.auto_print) issued.forEach((i, k) => setTimeout(() => printInvoice(i.id), k * 1500));
   const invHtml = issued.length ? html`<div class="col" style="gap:6px">${issued.map(i => html`<div class="row"><span>Fatura <b>${i.inv_num}</b></span><span class="tag ${FST[i.status][1]}">${FST[i.status][0]}</span><span class="grow"></span><button class="btn sm" data-pi="${i.id}">Printo</button><button class="btn sm" data-vi="${i.id}">Shiko</button></div>`)}</div>` : '';
   const bindInv = m => { $$('[data-pi]', m.el).forEach(b => b.addEventListener('click', () => printInvoice(+b.dataset.pi))); $$('[data-vi]', m.el).forEach(b => b.addEventListener('click', () => showInvoice(+b.dataset.vi))); };
+  const staff = o.status === 'paid' && Number(o.total) === 0;
+  if (staff && state.receipt?.auto_print) setTimeout(() => printReceipt(o, { staff: true }), 300);
   if (o.status === 'paid') {
     P.paying = false;
     const m = modal({ title: 'Pagesa u krye', body: html`<div class="paybig"><span class="mut">Paguar</span><b>${money(lp.amount ?? o.total)}</b></div>
       ${lp.change ? html`<div class="paybig"><span class="mut">Kusuri për klientin</span><b class="up">${money(lp.change)}</b></div>` : ''}
-      ${invHtml}<p class="mut" style="margin:0">${o.table_label} u lirua.</p>`,
+      ${invHtml}${staff ? html`<div class="row"><span>Konsum stafi · 0 L</span><span class="grow"></span><button class="btn sm" id="pstaff">Printo</button></div>` : ''}<p class="mut" style="margin:0">${o.table_label} u lirua.</p>`,
     actions: [{ label: 'Mbaro', cls: 'pri lg' }], onClose: () => { closePos(); quickLock(); } });
     bindInv(m);
+    $('#pstaff', m.el)?.addEventListener('click', () => printReceipt(o, { staff: true }));
     return;
   }
   if (issued.length) { const m = modal({ title: 'Pagesë e pjesshme', body: html`<p style="margin:0">U paguan ${money(lp.amount)}${lp.change ? ` · kusuri ${money(lp.change)}` : ''}. Mbeten <b>${money(o.remaining)}</b>.</p>${invHtml}`, actions: [{ label: 'Vazhdo', cls: 'pri' }] }); bindInv(m); }
@@ -380,15 +383,15 @@ function quickLock() {
 }
 
 // ---------- Fatura për printim ----------
-export function printReceipt(o) {
+export function printReceipt(o, opt = {}) {
   const b = state.business || {};
   const items = o.items.filter(i => i.status !== 'void');
   $('#print-area').innerHTML = html`<div class="rcpt w${state.receipt?.width || 80}">
-    <div class="c ttl">PARAFATURË</div><div class="c strong">${b.name || ''}</div>${b.address ? html`<div class="c">${b.address}</div>` : ''}
+    <div class="c ttl">${opt.staff ? 'KONSUM STAFI · 0 L' : 'PARAFATURË'}</div><div class="c strong">${b.name || ''}</div>${b.address ? html`<div class="c">${b.address}</div>` : ''}
     <div class="sp"></div><div class="rr"><span>Tavolina:</span><span>${o.table_label}</span></div><div class="rr"><span>Kamarieri:</span><span>${o.waiter_name}</span></div>
     <div class="rr"><span>Data/Ora:</span><span>${dateTime(new Date())}</span></div><hr>
     ${items.map(i => html`<div class="it"><div>${i.name}</div><div class="rr"><span>${i.quantity} copë x ${money(i.unit_price, false)}</span><span>${money(i.unit_price * i.quantity, false)}</span></div></div>`)}
     <hr><div class="rr tot"><span>TOTALI</span><span>${money(o.total)}</span></div>${o.paid > 0 ? html`<div class="rr"><span>Paguar</span><span>${money(o.paid)}</span></div><div class="rr tot"><span>Mbetet</span><span>${money(o.remaining)}</span></div>` : ''}
-    <hr><div class="c small">NUK ËSHTË FATURË TATIMORE<br>Fatura tatimore lëshohet pas pagesës.</div></div>`.s;
+    <hr><div class="c small">NUK ËSHTË FATURË TATIMORE<br>${opt.staff ? 'Pa pagesë (stafi).' : 'Fatura tatimore lëshohet pas pagesës.'}</div></div>`.s;
   setTimeout(() => window.print(), 50);
 }

@@ -79,6 +79,7 @@ async function renderLogin(msg, explicit = false) {
         state.pinSlug = slug;
         const pu = await get(`/auth/pin-users?lokal=${encodeURIComponent(slug)}`);
         if (pu.business) state.business = { ...state.business, ...pu.business };
+        state.pinMax = pu.pin_max;
         if (pu.enabled && pu.users.length) return renderPinLogin(pu.users, msg);
         why = !pu.business ? 'Lokali nuk u gjet ose është pezulluar.'
           : !pu.enabled ? 'Hyrja me kod është çaktivizuar te Cilësimet → Biznesi.'
@@ -89,26 +90,30 @@ async function renderLogin(msg, explicit = false) {
   forcePassword = false;
   renderPasswordLogin(explicit && why ? why : msg);
 }
-// Terminal i përbashkët: kamarieri shkruan vetëm kodin 4-shifror dhe hyn menjëherë
+// Terminal i përbashkët: kamarieri shkruan vetëm kodin (1–8 shifra); hyn vetë te gjatësia më e madhe, ose me "Hyr"
 function renderPinLogin(users, msg) {
   let pin = '', busy = false;
+  const MAX = Math.min(8, Math.max(1, state.pinMax || 4));
   const draw = (err, shake) => {
     $('#app').innerHTML = html`<div class="login"><div class="card stack codecard">
       <div class="brandbig">${logoHtml()}<div><h1>${state.business.name || 'POS'}</h1><div class="mut small">Shkruani kodin tuaj</div></div></div>
-      <div class="pindots big ${shake ? 'shake' : ''}">${[0, 1, 2, 3].map(i => html`<i class="${i < pin.length ? 'f' : ''}"></i>`)}</div>
+      <div class="pindots big ${shake ? 'shake' : ''}">${Array.from({ length: Math.max(MAX, pin.length) }, (_, i) => html`<i class="${i < pin.length ? 'f' : ''}"></i>`)}</div>
       <div class="err ${err || msg ? '' : 'hide'}" style="text-align:center">${err || msg || ''}</div>
       <input id="pinv" type="password" inputmode="none" autocomplete="off" value="${pin}" style="position:absolute;opacity:0;pointer-events:none;width:1px" aria-label="Kodi">
       <div id="padhost"></div>
+      <button class="btn pri lg" id="pinok" style="width:100%" ${pin.length ? '' : raw('disabled')}>Hyr</button>
       <button class="btn ghost" id="pwlogin">Hyr me emër përdoruesi dhe fjalëkalim</button></div></div>`;
     $('#pwlogin').addEventListener('click', () => { document.removeEventListener('keydown', onKey); forcePassword = true; renderPasswordLogin(); });
     const inp = $('#pinv');
     numpad(inp, { decimal: false });
     $('#padhost').append(inp.nextElementSibling);
-    inp.addEventListener('input', () => { pin = inp.value.replace(/\D/g, '').slice(0, 4); draw(); if (pin.length === 4) submit(); });
+    inp.addEventListener('input', () => { pin = inp.value.replace(/\D/g, '').slice(0, MAX); draw(); if (pin.length === MAX) submit(); });
+    $('#pinok').addEventListener('click', () => { if (pin.length) submit(); });
   };
   const onKey = e => {
     if (!document.getElementById('pinv')) return document.removeEventListener('keydown', onKey);
-    if (/^\d$/.test(e.key) && pin.length < 4) { pin += e.key; draw(); if (pin.length === 4) submit(); }
+    if (/^\d$/.test(e.key) && pin.length < MAX) { pin += e.key; draw(); if (pin.length === MAX) submit(); }
+    else if (e.key === 'Enter' && pin.length) submit();
     else if (e.key === 'Backspace') { pin = pin.slice(0, -1); draw(); }
   };
   document.addEventListener('keydown', onKey);

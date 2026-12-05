@@ -45,7 +45,14 @@ test('Superadmini hap dy lokale me pronarët e tyre', async () => {
   for (const [cl, u, n, pin] of [[ownA, 'ana', 'Ana', '4827'], [ownA, 'beni', 'Beni', '5938'], [ownB, 'dritan', 'Dritan', '4827']])
     ok(await cl.post('/api/employees', { username: u, password: 'Kamarier-1', full_name: n, role_id: C.roles.waiter, pin }), 201);
   assert.equal((await ownA.post('/api/employees', { username: 'kopje', password: 'Kamarier-1', full_name: 'Kopje', role_id: C.roles.waiter, pin: '5938' })).status, 409, 'kodi unik brenda lokalit');
-  assert.equal((await ownA.post('/api/employees', { username: 'leht', password: 'Kamarier-1', full_name: 'Leht', role_id: C.roles.waiter, pin: '1111' })).status, 400, 'kod shumë i lehtë');
+  for (const pin of ['abcd', '123456789', '12a'])
+    assert.equal((await ownA.post('/api/employees', { username: 'leht', password: 'Kamarier-1', full_name: 'Leht', role_id: C.roles.waiter, pin })).status, 400, 'kod jo i vlefshëm: ' + pin);
+  // kodi me sa shifra të dojë lokali (edhe 1 shifër); unik brenda lokalit
+  ok(await ownB.post('/api/employees', { username: 'shpejt', full_name: 'Shpejti', role_id: C.roles.waiter, pin: '7' }), 201);
+  assert.equal((await ownB.post('/api/employees', { username: 'shpejt2', full_name: 'Shpejti 2', role_id: C.roles.waiter, pin: '7' })).status, 409, 'unik edhe 1 shifër');
+  assert.equal(ok(await new Client().get(`/api/auth/pin-users?lokal=${C.b.slug}`)).pin_max, 4);
+  assert.equal(ok(await new Client().post('/api/auth/pin-code', { pin: '7', lokal: C.b.slug })).user.username, 'shpejt');
+  assert.equal((await new Client().post('/api/auth/pin-code', { pin: '7', lokal: C.a.slug })).status, 401, 'kodi vlen vetëm në lokalin e vet');
   await ana.login('ana', 'Kamarier-1', 'Kamarier-2'); await beni.login('beni', 'Kamarier-1', 'Kamarier-2'); await dritan.login('dritan', 'Kamarier-1', 'Kamarier-2');
   assert.equal(ok(await ownA.get('/api/tables')).tables.length, 24);
   assert.equal(ok(await ana.get('/api/auth/me')).receipt.auto_print, true, 'fatura printohet vetë pas pagesës');
@@ -204,3 +211,4 @@ test('Superadmini: lista me xhiro, hyrja në lokal, pezullimi', async () => {
   const audit = await withAll(() => q(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'business.%'`));
   assert.ok(audit.rows[0].n >= 5);
 });
+

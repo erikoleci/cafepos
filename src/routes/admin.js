@@ -6,7 +6,7 @@ const { q, tx, withAll, pool } = require('../db');
 const { wrap, bad, forbidden, notFound, conflict, audit, emit, settings, clearSettings } = require('../core');
 const { can, has } = require('./auth');
 const { dupe } = require('./catalog');
-const { PIN_RE, pinLookup, WEAK } = require('../pin');
+const { PIN_RE, pinLookup } = require('../pin');
 
 const router = express.Router();
 const id = z.coerce.number().int().positive();
@@ -39,18 +39,18 @@ const empBody = z.object({
   phone: z.string().max(40).optional().nullable(), position: z.string().max(40).optional().nullable(),
   hire_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(), notes: z.string().max(300).optional().nullable(),
   operator_code: z.string().trim().regex(/^[a-z]{2}\d{3}[a-z]{2}\d{3}$/i, 'Kodi i operatorit: formati i Tatimeve, p.sh. yv791xd353.').or(z.literal('')).nullable().optional(),
-  pin: z.string().regex(PIN_RE, 'Kodi i hyrjes ka 4 shifra.').refine(p => !WEAK.has(p), 'Ky kod është shumë i lehtë (p.sh. 1111, 1234). Zgjidhni një tjetër.').or(z.literal('')).optional(),
+  pin: z.string().regex(PIN_RE, 'Kodi i hyrjes ka 1 deri 8 shifra.').or(z.literal('')).optional(),
 });
 
 router.post('/employees', can('employees.manage', 'employees.manage_admins'), wrap(async (req, res) => {
   const b = empBody.parse(req.body);
   // kamarieri që hyn vetëm me kod nuk ka nevojë për fjalëkalim
-  if (!b.password && !b.pin) throw bad('Vendosni kodin e hyrjes (4 shifra) ose një fjalëkalim.');
+  if (!b.password && !b.pin) throw bad('Vendosni kodin e hyrjes ose një fjalëkalim.');
   await assertCanManageRole(req, b.role_id);
   const out = await tx(async c => {
-    const { rows: [u] } = await c.query('INSERT INTO users(username,password_hash,role_id,created_by,must_change_password,operator_code,pin_hash,pin_lookup,business_id) VALUES ($1,$2,$3,$4,true,$5,$6,$7,$8) RETURNING id, username, role_id',
+    const { rows: [u] } = await c.query('INSERT INTO users(username,password_hash,role_id,created_by,must_change_password,operator_code,pin_hash,pin_lookup,business_id,pin_len) VALUES ($1,$2,$3,$4,true,$5,$6,$7,$8,$9) RETURNING id, username, role_id',
       [b.username, await bcrypt.hash(b.password || require('crypto').randomBytes(24).toString('hex'), 10), b.role_id, req.user.id, b.operator_code ? b.operator_code.toLowerCase() : null,
-        b.pin ? await bcrypt.hash(b.pin, 10) : null, b.pin ? pinLookup(req.user.bid, b.pin) : null, req.user.bid]).catch(e => { if (e.code === '23505') throw conflict(String(e.constraint).includes('pin') ? 'Ky kod hyrjeje e ka një punonjës tjetër i këtij lokali. Zgjidhni një tjetër.' : 'Ky emër përdoruesi ekziston.'); throw e; });
+        b.pin ? await bcrypt.hash(b.pin, 10) : null, b.pin ? pinLookup(req.user.bid, b.pin) : null, req.user.bid, b.pin ? b.pin.length : null]).catch(e => { if (e.code === '23505') throw conflict(String(e.constraint).includes('pin') ? 'Ky kod hyrjeje e ka një punonjës tjetër i këtij lokali. Zgjidhni një tjetër.' : 'Ky emër përdoruesi ekziston.'); throw e; });
     await c.query('INSERT INTO employees(user_id,full_name,phone,position,hire_date,notes) VALUES ($1,$2,$3,$4,$5,$6)', [u.id, b.full_name, b.phone || null, b.position || null, b.hire_date || null, b.notes || null]);
     const { password: _p, pin: _pin, ...log } = b; log.has_pin = !!b.pin;
     await audit(c, req, 'employee.create', { entity: 'user', entityId: u.id, newValue: log });
@@ -72,7 +72,7 @@ router.patch('/employees/:id', can('employees.manage', 'employees.manage_admins'
     const n = { ...old, ...rest };
     await c.query('UPDATE users SET role_id=$1, active=$2, operator_code=$3 WHERE id=$4', [n.role_id, n.active, n.operator_code ? String(n.operator_code).toLowerCase() : null, uid]);
     if (pin !== undefined) {
-      await c.query('UPDATE users SET pin_hash=$1, pin_lookup=$2, failed_logins=0, locked_until=NULL WHERE id=$3', [pin ? await bcrypt.hash(pin, 10) : null, pin ? pinLookup(req.user.bid, pin) : null, uid])
+      await c.query('UPDATE users SET pin_hash=$1, pin_lookup=$2, pin_len=$4, failed_logins=0, locked_until=NULL WHERE id=$3', [pin ? await bcrypt.hash(pin, 10) : null, pin ? pinLookup(req.user.bid, pin) : null, uid, pin ? pin.length : null])
         .catch(e => { if (e.code === '23505') throw conflict('Ky kod hyrjeje e ka një punonjës tjetër i këtij lokali. Zgjidhni një tjetër.'); throw e; });
       await audit(c, req, pin ? 'employee.pin_set' : 'employee.pin_removed', { entity: 'user', entityId: uid });
     }
