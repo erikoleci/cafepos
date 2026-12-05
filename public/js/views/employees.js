@@ -23,13 +23,32 @@ export async function render(el) {
       { h: 'Roli', r: e => html`<span class="tag ${e.rank >= 50 ? 'info' : ''}">${e.role_name}</span>${e.operator_code ? html`<div class="mut small">Op: ${e.operator_code}</div>` : ''}${e.has_pin ? html` <span class="tag">PIN</span>` : ''}` },
       { h: 'Statusi', r: e => html`${e.active ? html`<span class="tag ok">Aktiv</span>` : html`<span class="tag bad">Pezulluar</span>`} ${e.on_shift_since ? html`<span class="tag warn">Në turn</span>` : ''}${e.locked_until && new Date(e.locked_until) > new Date() ? html` <span class="tag bad">Bllokuar</span>` : ''}` },
       { h: 'Hyrja e fundit', r: e => dateTime(e.last_login) },
-      { h: '', cls: 'act', r: e => canEdit(e) ? html`<button class="btn sm" data-act="${e.id}">Aktiviteti</button><button class="btn sm" data-pw="${e.id}">Fjalëkalimi</button><button class="btn sm icon" data-ed="${e.id}" aria-label="Ndrysho">${icon('edit')}</button>` : '' },
+      { h: '', cls: 'act', r: e => canEdit(e) ? html`${e.rank < 100 ? html`<button class="btn sm pri" data-pin="${e.id}">Kodi</button>` : ''}<button class="btn sm icon" data-ed="${e.id}" aria-label="Ndrysho">${icon('edit')}</button><button class="btn sm" data-act="${e.id}">Aktiviteti</button><button class="btn sm" data-pw="${e.id}">Fjalëkalimi</button>` : '' },
     ], emps)}</div>`.s;
     const find = id => emps.find(e => e.id === +id);
     $$('[data-ed]', eb).forEach(b => b.addEventListener('click', () => edit(find(b.dataset.ed), manageable)));
     $$('[data-pw]', eb).forEach(b => b.addEventListener('click', () => resetPw(find(b.dataset.pw))));
+    $$('[data-pin]', eb).forEach(b => b.addEventListener('click', () => pinModal(find(b.dataset.pin))));
     $$('[data-act]', eb).forEach(b => b.addEventListener('click', () => activity(find(b.dataset.act))));
   };
+
+  // Pronari i ndryshon kamarierit kodin e hyrjes (1–8 shifra, unik në lokal)
+  function pinModal(e) {
+    const m = modal({ title: `Kodi i hyrjes · ${e.full_name || e.username}`, body: html`
+      <p class="mut" style="margin:0">${e.has_pin ? 'Ka kod. Shkruani kodin e ri; i vjetri nuk vlen më.' : 'Nuk ka ende kod. Shkruani një kod që të hyjë pa fjalëkalim.'}</p>
+      <label class="f">Kodi i ri (sa shifra të doni, p.sh. 7 ose 4827)<input name="pin" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+      ${e.has_pin ? html`<label class="check"><input type="checkbox" name="pin_remove"> Hiq kodin (hyn vetëm me fjalëkalim)</label>` : ''}`,
+    actions: [{ label: 'Anulo' }, { label: 'Ruaj kodin', cls: 'pri', onClick: async () => {
+      const f = formData(m.el);
+      const pin = String(f.pin ?? '').trim();
+      if (!pin && !f.pin_remove) { toast('Shkruani kodin e ri.', 'warn'); return false; }
+      if (pin && !/^\d{1,8}$/.test(pin)) { toast('Kodi ka vetëm shifra (1 deri 8).', 'warn'); return false; }
+      try { await patch(`/employees/${e.id}`, { pin: pin || '' }); }
+      catch (x) { toast(x.message, 'bad', 7000); return false; }
+      toast(pin ? `${e.full_name || e.username} hyn tani me kodin ${pin}.` : 'Kodi u hoq.', 'ok', 7000); draw();
+    } }] });
+    $('[name=pin]', m.el).focus();
+  }
 
   function edit(e, roles) {
     const self = e && e.id === state.me.id;
