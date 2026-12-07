@@ -327,16 +327,18 @@ router.get('/reports/staff/:id', can('reports.view'), wrap(async (req, res) => {
   const r = await resolveRange(req.query);
   const [st] = await staffRows(r.from, r.to, uid);
   if (!st) throw bad('Punonjësi nuk u gjet në këtë lokal.');
-  const dP = await bizDateExpr('p.created_at'), dO = await bizDateExpr('o.closed_at'), dF = await bizDateExpr('fi.created_at'), dA = await bizDateExpr('a.created_at');
+  const dP = await bizDateExpr('p.created_at'), dO = await bizDateExpr('o.closed_at'), dF = await bizDateExpr('fi.created_at'), dA = await bizDateExpr('a.created_at'), dR = await bizDateExpr('rf.created_at');
   const { rows: days } = await q(`SELECT to_char(d, 'YYYY-MM-DD') AS day,
-      coalesce((SELECT sum(p.amount) FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.waiter_id=$3 AND ${dP} = d::date),0) revenue,
+      coalesce((SELECT sum(p.amount) FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.waiter_id=$3 AND ${dP} = d::date),0)
+      - coalesce((SELECT sum(rf.amount) FROM refunds rf JOIN payments p ON p.id=rf.payment_id JOIN orders o ON o.id=p.order_id WHERE o.waiter_id=$3 AND ${dR} = d::date),0) revenue,
       (SELECT count(*)::int FROM orders o WHERE o.waiter_id=$3 AND o.status='paid' AND ${dO} = d::date) orders
     FROM generate_series($1::date, $2::date, interval '1 day') d ORDER BY d`, [r.from, r.to, uid]);
   days.forEach(d => { d.revenue = money(d.revenue); });
   const { rows: invoices } = await q(`SELECT fi.id, fi.inv_num, fi.kind, fi.status, fi.total, fi.fic, fi.created_at, o.table_label, o.code order_code
       FROM fiscal_invoices fi JOIN orders o ON o.id=fi.order_id WHERE o.waiter_id=$3 AND ${dF} BETWEEN $1 AND $2 ORDER BY fi.id DESC LIMIT 500`, [r.from, r.to, uid]);
   const { rows: orders } = await q(`SELECT o.id, o.code, o.table_label, o.status, o.total, o.opened_at, o.closed_at,
-      (SELECT string_agg(oi.quantity || '× ' || oi.name, ', ' ORDER BY oi.id) FROM order_items oi WHERE oi.order_id=o.id AND oi.status<>'void') items
+      (SELECT string_agg(oi.quantity || '× ' || oi.name, ', ' ORDER BY oi.id) FROM order_items oi WHERE oi.order_id=o.id AND oi.status<>'void') items,
+      (SELECT coalesce(json_agg(json_build_object('id', p.id, 'left', p.amount - coalesce((SELECT sum(rr.amount) FROM refunds rr WHERE rr.payment_id=p.id),0))), '[]') FROM payments p WHERE p.order_id=o.id) payments
       FROM orders o WHERE o.waiter_id=$3 AND (${dO} BETWEEN $1 AND $2 OR (o.status IN ('open','awaiting_payment'))) ORDER BY o.id DESC LIMIT 500`, [r.from, r.to, uid]);
   const { rows: activity } = await q(`SELECT a.id, a.action, a.entity, a.entity_id, a.new_value, a.old_value, a.reason, a.created_at
       FROM audit_logs a WHERE a.user_id=$3 AND ${dA} BETWEEN $1 AND $2 ORDER BY a.id DESC LIMIT 300`, [r.from, r.to, uid]);

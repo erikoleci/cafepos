@@ -100,3 +100,21 @@ test('Porosia 0 L (kafe stafi) mbyllet pa pagesë, pa ndikuar arkën', async () 
   assert.ok(!tb.order_id, 'tavolina u lirua');
   assert.equal(ok(await ana.post('/api/register/close', { counted_cash: 500 })).register.matched, true, 'arka s’preket');
 });
+
+test('Pronari fshin një porosi të paguar (rimbursim i plotë) dhe xhiroja e kamarierit zbret', async () => {
+  ok(await ana.post('/api/register/open', { opening_cash: 0 }), 201);
+  const cash = ok(await ana.get('/api/payment-methods')).find(m => m.is_cash);
+  const kafe = ok(await ana.get('/api/products')).find(x => x.name === 'Kafe');
+  const o = ok(await ana.post('/api/orders', { table_id: ok(await ana.get('/api/tables')).tables[3].id }), 201);
+  ok(await ana.post(`/api/orders/${o.id}/items`, { product_id: kafe.id, quantity: 2 }));
+  ok(await ana.post(`/api/orders/${o.id}/pay`, { method_id: cash.id, idempotency_key: key() }));
+  const anaId = ok(await own.get('/api/employees')).find(e => e.username === 'ana').id;
+  let d = ok(await own.get(`/api/reports/staff/${anaId}?period=today`));
+  const row = d.orders.find(x => x.id === o.id);
+  const before = d.days.at(-1).revenue;
+  assert.equal(row.payments.length, 1); assert.equal(Number(row.payments[0].left), Number(o.total || row.total));
+  ok(await own.post(`/api/payments/${row.payments[0].id}/refund`, { reason: 'porosi gabim', restock: true }));
+  d = ok(await own.get(`/api/reports/staff/${anaId}?period=today`));
+  assert.equal(Number(d.orders.find(x => x.id === o.id).payments[0].left), 0, 'e fshirë');
+  assert.equal(d.days.at(-1).revenue, before - Number(row.total), 'xhiroja e ditës zbret');
+});

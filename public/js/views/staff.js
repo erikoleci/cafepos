@@ -1,6 +1,7 @@
-import { get, onEvent } from '../api.js';
-import { html, $, $$, icon, money, table, dateTime, time, since, todayISO, modal } from '../ui.js';
+import { get, post, onEvent } from '../api.js';
+import { html, $, $$, icon, money, table, dateTime, time, since, todayISO, modal, confirmDialog, toast } from '../ui.js';
 import { showInvoice } from '../receipt.js';
+import { can } from '../app.js';
 
 // Pronari: xhiroja, faturat, porositë dhe lëvizjet e çdo kamarieri — ditore ose mujore
 let mode = 'day', day = '', month = '';
@@ -66,8 +67,27 @@ export async function render(el) {
         { h: '', cls: 'act', r: i => html`<button class="btn sm" data-inv="${i.id}">Shiko</button>` }], d.invoices, { empty: 'Asnjë faturë.' }) : ''}
       ${tab === 'orders' ? table([{ h: 'Tavolina', r: o => html`<b>${o.table_label}</b><div class="mut small">${o.code}</div>` }, { h: 'Hapur', r: o => time(o.opened_at) },
         { h: 'Mbyllur', r: o => (o.closed_at ? time(o.closed_at) : html`<span class="tag bad">e hapur · ${since(o.opened_at)}</span>`) }, { h: 'Çfarë mori', r: o => html`<span class="small">${o.items || '—'}</span>` },
-        { h: 'Totali', cls: 'num', r: o => html`<b>${money(o.total)}</b>${o.status === 'void' ? html` <span class="tag">anuluar</span>` : ''}` }], d.orders, { empty: 'Asnjë porosi.' }) : ''}`;
-    const redraw = () => { $('#sd', m.el).innerHTML = body().s; $$('[data-t]', m.el).forEach(b => b.addEventListener('click', () => { tab = b.dataset.t; redraw(); })); $$('[data-inv]', m.el).forEach(b => b.addEventListener('click', () => showInvoice(+b.dataset.inv))); };
+        { h: 'Totali', cls: 'num', r: o => html`<b>${money(o.total)}</b>${o.status === 'void' ? html` <span class="tag">anuluar</span>` : deleted(o) ? html` <span class="tag bad">e fshirë</span>` : ''}` },
+        { h: '', cls: 'act', r: o => canDel(o) ? html`<button class="btn sm bad" data-del="${o.id}">Fshi</button>` : '' }], d.orders, { empty: 'Asnjë porosi.' }) : ''}`;
+    // Pronari fshin një porosi: e hapura anulohet; e paguara rimbursohet e gjitha (paratë dalin nga arka, stoku kthehet).
+    const left = o => (o.payments || []).reduce((a, p) => a + Number(p.left), 0);
+    const deleted = o => o.status === 'paid' && (o.payments || []).length && left(o) < 0.01;
+    const canDel = o => can('payments.refund') && can('orders.void_order') && o.status !== 'void' && !deleted(o) && (o.status !== 'paid' || left(o) > 0);
+    async function delOrder(o) {
+      const paid = o.status === 'paid';
+      const r = await confirmDialog(paid
+        ? `Fshi porosinë e ${o.table_label} (${money(left(o))})? Shuma hiqet nga xhiroja dhe nga arka e sotme si rimbursim, stoku kthehet. Lëshohet faturë korrigjuese.`
+        : `Fshi porosinë e hapur të ${o.table_label} (${money(o.total)})? Tavolina lirohet.`, { title: 'Fshi porosinë', danger: true, reason: true, label: 'Fshi' });
+      if (!r) return;
+      try {
+        if (paid) { for (const p of o.payments) if (Number(p.left) > 0.004) await post(`/payments/${p.id}/refund`, { reason: r, restock: true }); }
+        else await post(`/orders/${o.id}/void`, { reason: r });
+        toast('Porosia u fshi.', 'ok');
+        Object.assign(d, await get(`/reports/staff/${uid}?${qs()}`)); Object.assign(s, d.staff); redraw();
+      } catch (e) { toast(e.message, 'bad', 8000); }
+    }
+    const redraw = () => { $('#sd', m.el).innerHTML = body().s; $$('[data-t]', m.el).forEach(b => b.addEventListener('click', () => { tab = b.dataset.t; redraw(); })); $$('[data-inv]', m.el).forEach(b => b.addEventListener('click', () => showInvoice(+b.dataset.inv)));
+      $$('[data-del]', m.el).forEach(b => b.addEventListener('click', () => delOrder(d.orders.find(o => o.id === +b.dataset.del)))); };
     redraw();
   }
   await draw();
