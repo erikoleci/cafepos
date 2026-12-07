@@ -1,5 +1,5 @@
-import { get, post, onEvent } from '../api.js';
-import { html, raw, $, $$, icon, toast, modal, qty, table, formData, dateTime } from '../ui.js';
+import { get, post, del, onEvent } from '../api.js';
+import { html, raw, $, $$, icon, toast, modal, qty, table, formData, dateTime, confirmDialog } from '../ui.js';
 import { can } from '../app.js';
 
 const ST = { pending: ['Në pritje', 'warn'], approved: ['Aprovuar', 'info'], rejected: ['Refuzuar', 'bad'], fulfilled: ['Përmbushur', 'ok'] };
@@ -29,7 +29,7 @@ export async function render(el) {
         { h: 'Nga', r: r => r.requested_by_name },
         { h: 'Statusi', r: r => html`<span class="tag ${ST[r.status][1]}">${ST[r.status][0]}</span>${r.supplied_qty ? html`<div class="small mut">Furnizuar: ${qty(r.supplied_qty)} ${r.direction === 'out' ? '(nga magazina)' : '(hyrje)'}</div>` : ''}` },
         { h: 'Shënim', r: r => html`${r.manager_note || ''}${r.handled_by_name ? html`<div class="mut small">${r.handled_by_name} · ${dateTime(r.handled_at)}</div>` : ''}` },
-        mg && { h: '', cls: 'act', r: r => ['pending', 'approved'].includes(r.status) ? html`${r.status === 'pending' ? html`<button class="btn sm" data-ap="${r.id}">Aprovo</button>` : ''}<button class="btn sm ok" data-fu="${r.id}">Përmbush</button><button class="btn sm bad" data-rj="${r.id}">Refuzo</button>` : '' },
+        mg && { h: '', cls: 'act', r: r => html`${['pending', 'approved'].includes(r.status) ? html`${r.status === 'pending' ? html`<button class="btn sm" data-ap="${r.id}">Aprovo</button>` : ''}<button class="btn sm ok" data-fu="${r.id}">Përmbush</button><button class="btn sm bad" data-rj="${r.id}">Refuzo</button>` : ''}<button class="btn sm bad" data-del="${r.id}">Fshi</button>` },
       ].filter(Boolean), list, { empty: 'Asnjë kërkesë.' })}</div>`;
     $$('[data-f]', el).forEach(b => b.addEventListener('click', () => { filter = b.dataset.f; draw(); }));
     $('#rf', el)?.addEventListener('submit', async e => {
@@ -41,6 +41,11 @@ export async function render(el) {
     $$('[data-ap]', el).forEach(b => b.addEventListener('click', () => noteModal(find(+b.dataset.ap), 'approve')));
     $$('[data-rj]', el).forEach(b => b.addEventListener('click', () => noteModal(find(+b.dataset.rj), 'reject')));
     $$('[data-fu]', el).forEach(b => b.addEventListener('click', () => fulfillModal(find(+b.dataset.fu))));
+    $$('[data-del]', el).forEach(b => b.addEventListener('click', async () => {
+      const r = find(+b.dataset.del);
+      if (!(await confirmDialog(`Ta fshij fare kërkesën "${qty(r.quantity)} ${r.unit || ''} · ${r.description}"? Inventari nuk preket.`, { title: 'Fshi kërkesën', danger: true, label: 'Fshi' }))) return;
+      try { await del(`/requests/${r.id}`); toast('Kërkesa u fshi.', 'ok'); draw(); } catch (x) { toast(x.message, 'bad'); }
+    }));
   };
   function noteModal(r, action) {
     const m = modal({ title: action === 'approve' ? 'Aprovo kërkesën' : 'Refuzo kërkesën', body: html`<p style="margin:0"><b>${qty(r.quantity)} ${r.unit || ''} · ${r.description}</b> — ${r.requested_by_name}</p><label class="f">Shënim (opsional)<input name="note" maxlength="300"></label>`,

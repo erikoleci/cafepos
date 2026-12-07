@@ -189,6 +189,15 @@ router.post('/requests', can('requests.create'), wrap(async (req, res) => {
   emit('requests', { id: r.id, by: req.user.full_name || req.user.username, description: b.description }, 'requests.manage');
   res.status(201).json(r);
 }));
+// Pronari/menaxheri e fshin fare një kërkesë (stoku nuk preket; veprimi mbetet në audit)
+router.delete('/requests/:id', can('requests.manage'), wrap(async (req, res) => {
+  const rid = id.parse(req.params.id);
+  const { rows: [r] } = await q('DELETE FROM stock_requests WHERE id=$1 RETURNING id, description, quantity, unit, status', [rid]);
+  if (!r) throw notFound('Kërkesa nuk u gjet.');
+  await audit(null, req, 'stock_request.delete', { entity: 'stock_request', entityId: rid, oldValue: r });
+  emit('requests', { id: rid }, 'requests.manage');
+  res.json({ ok: true });
+}));
 router.post('/requests/:id/:action', can('requests.manage'), wrap(async (req, res) => {
   const rid = id.parse(req.params.id), action = z.enum(['approve', 'reject', 'fulfill']).parse(req.params.action);
   const b = z.object({ note: z.string().max(300).optional(), supplied_qty: z.number().positive().optional(), item_id: id.nullable().optional(),

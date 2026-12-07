@@ -219,6 +219,12 @@ test('12–14. Kërkesë malli nga kamarieri → menaxheri aprovon → lëvizja 
   assert.equal(mv[0].type, 'request_in'); assert.equal(mv[0].quantity, 24); assert.equal(mv[0].ref_type, 'stock_request'); assert.equal(mv[0].user_name, 'Mira Menaxhere');
   const mine = ok(await ana.get('/api/requests'));
   assert.equal(mine[0].status, 'fulfilled');
+  const x = ok(await ana.post('/api/requests', { description: 'diçka e panevojshme', quantity: 1 }), 201);
+  assert.equal((await ana.req('DELETE', `/api/requests/${x.id}`)).status, 403, 'kamarieri s’fshin');
+  ok(await mgr.req('DELETE', `/api/requests/${x.id}`));
+  assert.ok(!ok(await mgr.get('/api/requests')).some(q => q.id === x.id), 'u fshi fare');
+  assert.equal((await mgr.req('DELETE', `/api/requests/${x.id}`)).status, 404);
+  assert.equal(ok(await mgr.get('/api/inventory')).items.find(i => i.name === 'Heineken').quantity, 46, 'stoku s’preket');
 });
 
 test('15. Mbyllja e arkës dhe raporti ditor i mbylljes (JSON, PDF, Excel, CSV)', async () => {
