@@ -72,15 +72,17 @@ export async function render(el) {
     // Pronari fshin një porosi: e hapura anulohet; e paguara rimbursohet e gjitha (paratë dalin nga arka, stoku kthehet).
     const left = o => (o.payments || []).reduce((a, p) => a + Number(p.left), 0);
     const deleted = o => o.status === 'paid' && (o.payments || []).length && left(o) < 0.01;
-    const canDel = o => can('payments.refund') && can('orders.void_order') && o.status !== 'void' && !deleted(o) && (o.status !== 'paid' || left(o) > 0);
+    const free = o => o.status === 'paid' && !(o.payments || []).length && Number(o.total) === 0;
+    const canDel = o => can('payments.refund') && can('orders.void_order') && o.status !== 'void' && !deleted(o) && (o.status !== 'paid' || left(o) > 0 || free(o));
     async function delOrder(o) {
-      const paid = o.status === 'paid';
-      const r = await confirmDialog(paid
+      const paid = o.status === 'paid' && !free(o);
+      const r = await confirmDialog(free(o) ? `Fshi porosinë 0 L të ${o.table_label} (${o.items || ''})? Artikujt kthehen në stok.` : paid
         ? `Fshi porosinë e ${o.table_label} (${money(left(o))})? Shuma hiqet nga xhiroja dhe nga arka e sotme si rimbursim, stoku kthehet. Lëshohet faturë korrigjuese.`
         : `Fshi porosinë e hapur të ${o.table_label} (${money(o.total)})? Tavolina lirohet.`, { title: 'Fshi porosinë', danger: true, reason: true, label: 'Fshi' });
       if (!r) return;
       try {
         if (paid) { for (const p of o.payments) if (Number(p.left) > 0.004) await post(`/payments/${p.id}/refund`, { reason: r, restock: true }); }
+        else if (free(o)) await post(`/orders/${o.id}/void-free`, { reason: r });
         else await post(`/orders/${o.id}/void`, { reason: r });
         toast('Porosia u fshi.', 'ok');
         Object.assign(d, await get(`/reports/staff/${uid}?${qs()}`)); Object.assign(s, d.staff); redraw();

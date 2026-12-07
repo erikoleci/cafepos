@@ -98,6 +98,9 @@ test('Porosia 0 L (kafe stafi) mbyllet pa pagesë, pa ndikuar arkën', async () 
   assert.equal(d.status, 'paid'); assert.equal(d.last_payment.amount, 0);
   const tb = ok(await ana.get('/api/tables')).tables.find(x => x.id === t.id);
   assert.ok(!tb.order_id, 'tavolina u lirua');
+  assert.equal((await ana.post(`/api/orders/${o.id}/void-free`, { reason: 'gabim' })).status, 403, 'kamarieri s’fshin');
+  assert.equal(ok(await own.post(`/api/orders/${o.id}/void-free`, { reason: 'u shënua gabim' })).status, 'void');
+  assert.equal((await own.post(`/api/orders/${o.id}/void-free`, { reason: 'përsëri' })).status, 409);
   assert.equal(ok(await ana.post('/api/register/close', { counted_cash: 500 })).register.matched, true, 'arka s’preket');
 });
 

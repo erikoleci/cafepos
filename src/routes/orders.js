@@ -342,6 +342,29 @@ router.post('/orders/:id/void', can('orders.void_order'), wrap(async (req, res) 
   changed(out); res.json(out);
 }));
 
+// Porosi e mbyllur me 0 L (p.sh. kafe stafi), pa pagesa: pronari e fshin; stoku kthehet.
+router.post('/orders/:id/void-free', can('orders.void_order'), wrap(async (req, res) => {
+  const oid = id.parse(req.params.id);
+  const { reason } = z.object({ reason: z.string().trim().min(3, 'Shkruani arsyen.').max(200) }).parse(req.body);
+  const out = await tx(async c => {
+    const o = await lockOrder(c, oid);
+    if (o.status !== 'paid' || Number(o.total) !== 0) throw conflict('Vetëm porositë e mbyllura me 0 L fshihen këtu.');
+    const { rows: [{ n }] } = await c.query('SELECT count(*)::int n FROM payments WHERE order_id=$1', [oid]);
+    if (n) throw conflict('Kjo porosi ka pagesa; fshihet me rimbursim.');
+    const { rows: sales } = await c.query(`SELECT item_id, sum(quantity) q FROM inventory_movements WHERE ref_type='order' AND ref_id=$1 AND type='sale' GROUP BY item_id`, [oid]);
+    for (const s of sales) {
+      const { rows: [it] } = await c.query('UPDATE inventory_items SET quantity=quantity+$1 WHERE id=$2 RETURNING quantity', [-s.q, s.item_id]);
+      await c.query(`INSERT INTO inventory_movements(item_id,type,quantity,qty_after,ref_type,ref_id,reason,user_id) VALUES ($1,'refund',$2,$3,'order',$4,$5,$6)`,
+        [s.item_id, -s.q, it.quantity, oid, reason, req.user.id]);
+    }
+    await c.query(`UPDATE order_items SET status='void', voided_by=$1, void_reason=$2 WHERE order_id=$3 AND status<>'void'`, [req.user.id, reason, oid]);
+    await c.query(`UPDATE orders SET status='void', void_reason=$1, version=version+1 WHERE id=$2`, [reason, oid]);
+    await audit(c, req, 'order.void', { entity: 'order', entityId: oid, oldValue: { total: 0, table: o.table_label, free: true }, reason });
+    return orderDetail(c, oid);
+  });
+  changed(out); res.json(out);
+}));
+
 // ---------- Pagesat ----------
 router.post('/orders/:id/pay', can('payments.process'), wrap(async (req, res) => {
   const oid = id.parse(req.params.id);
